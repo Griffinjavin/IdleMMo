@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RuneIdle — AFK Idle RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #0f1115; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .osrs-panel { background: #181b22; border: 1px solid #2b303c; }
+    .osrs-btn { transition: transform 0.08s ease; }
+    .osrs-btn:active { transform: scale(0.97); }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  </style>
+</head>
+<body class="pb-24 select-none">
+
+  <!-- TOP HEADER -->
+  <header class="sticky top-0 z-30 bg-[#13161c]/95 backdrop-blur border-b border-slate-800 px-3 py-2.5 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="text-xl">⚔️</span>
+      <div>
+        <h1 class="font-bold text-amber-400 tracking-wide leading-none text-base">RuneIdle</h1>
+        <span id="active-status" class="text-[11px] text-emerald-400">Idle — Select an action</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <div class="bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-lg text-amber-300 font-semibold">
+        🪙 <span id="gold-display">0</span>
+      </div>
+      <div class="bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-lg text-sky-300 font-semibold">
+        Total Lv: <span id="total-lv-display">6</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- PROGRESS BAR FOR CURRENT ACTION -->
+  <div class="bg-slate-900 border-b border-slate-800 px-3 py-2">
+    <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+      <span id="action-label">No active task</span>
+      <span id="action-xp-rate">+0 XP/hr</span>
+    </div>
+    <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
+      <div id="action-progress" class="bg-amber-500 h-full w-0 transition-all duration-75"></div>
+    </div>
+  </div>
+
+  <!-- RARE DROP BANNER -->
+  <div id="rare-banner" class="hidden mx-3 mt-3 p-3 rounded-xl bg-gradient-to-r from-amber-900/80 via-yellow-800/80 to-amber-900/80 border border-amber-400 text-amber-100 text-xs font-semibold shadow-lg"></div>
+
+  <!-- MAIN CONTENT AREA -->
+  <main id="tab-content" class="p-3 space-y-3 max-w-xl mx-auto"></main>
+
+  <!-- OFFLINE AFK SUMMARY MODAL -->
+  <div id="offline-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="osrs-panel rounded-2xl p-5 max-w-sm w-full space-y-3 border-amber-500/50">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-amber-400">⏳ Welcome Back!</h2>
+        <span id="offline-time-badge" class="text-xs bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full">0m AFK</span>
+      </div>
+      <p class="text-xs text-slate-400">Your character kept grinding while you were away:</p>
+      <div id="offline-summary-body" class="bg-slate-900/90 rounded-xl p-3 text-xs space-y-1.5 max-h-60 overflow-y-auto border border-slate-800"></div>
+      <button onclick="closeOfflineModal()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
+        Collect Loot & Continue
+      </button>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#13161c] border-t border-slate-800 grid grid-cols-5 text-[11px] font-medium">
+    <button onclick="switchTab('skills')" id="nav-skills" class="py-2.5 flex flex-col items-center gap-0.5 text-amber-400">
+      <span class="text-base">🪓</span><span>Skills</span>
+    </button>
+    <button onclick="switchTab('combat')" id="nav-combat" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">⚔️</span><span>Combat</span>
+    </button>
+    <button onclick="switchTab('bank')" id="nav-bank" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">🎒</span><span>Bank</span>
+    </button>
+    <button onclick="switchTab('collog')" id="nav-collog" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">🏆</span><span>Log</span>
+    </button>
+    <button onclick="switchTab('social')" id="nav-social" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">🌐</span><span>MMO</span>
+    </button>
+  </nav>
+
+<script>
+// ==================== 1. OSRS XP TABLE (1-99) ====================
+const XP_TABLE = [0, 0];
+let acc = 0;
+for (let lv = 1; lv < 99; lv++) {
+  acc += Math.floor(lv + 300 * Math.pow(2, lv / 7));
+  XP_TABLE.push(Math.floor(acc / 4));
+}
+function getLevel(xp) {
+  for (let lv = 99; lv >= 1; lv--) if (xp >= XP_TABLE[lv]) return lv;
+  return 1;
+}
+
+// ==================== 2. GAME DATABASE (COPYRIGHT-FREE TIER SYSTEM) ====================
+const ITEMS = {
+  // Logs
+  log_t1: { name: "T1 Ash Log", icon: "🪵", cat: "Resource", val: 5 },
+  log_t2: { name: "T2 Birch Log", icon: "🪵", cat: "Resource", val: 14 },
+  log_t3: { name: "T3 Ironwood Log", icon: "🪵", cat: "Resource", val: 32 },
+  log_t4: { name: "T4 Elder Log", icon: "🪵", cat: "Resource", val: 75 },
+  // Ores
+  ore_t1: { name: "T1 Rough Ore", icon: "🪨", cat: "Resource", val: 6 },
+  ore_t2: { name: "T2 Dense Ore", icon: "🪨", cat: "Resource", val: 16 },
+  ore_t3: { name: "T3 Cobalt Ore", icon: "🔷", cat: "Resource", val: 40 },
+  ore_t4: { name: "T4 Astral Ore", icon: "💠", cat: "Resource", val: 95 },
+  // Raw & Cooked Fish
+  fish_raw_t1: { name: "Raw T1 Minnow", icon: "🐟", cat: "Resource", val: 4 },
+  fish_raw_t2: { name: "Raw T2 River Trout", icon: "🐟", cat: "Resource", val: 12 },
+  fish_raw_t3: { name: "Raw T3 Deep Tuna", icon: "🐠", cat: "Resource", val: 30 },
+  fish_raw_t4: { name: "Raw T4 Leviathan", icon: "🐋", cat: "Resource", val: 80 },
+  food_t1: { name: "Cooked T1 Minnow", icon: "🍖", cat: "Food", heal: 8, val: 10 },
+  food_t2: { name: "Cooked T2 Trout", icon: "🍖", cat: "Food", heal: 18, val: 25 },
+  food_t3: { name: "Cooked T3 Tuna", icon: "🍖", cat: "Food", heal: 35, val: 60 },
+  food_t4: { name: "Cooked T4 Leviathan", icon: "🍖", cat: "Food", heal: 65, val: 150 },
+  // Crafted Tier Weapons & Armor
+  wep_t1: { name: "Tier 1 Forged Blade", icon: "🗡️", cat: "Weapon", atk: 6, str: 6, val: 35 },
+  wep_t2: { name: "Tier 2 Forged Blade", icon: "🗡️", cat: "Weapon", atk: 14, str: 14, val: 110 },
+  wep_t3: { name: "Tier 3 Cobalt Greatsword", icon: "⚔️", cat: "Weapon", atk: 28, str: 28, val: 320 },
+  wep_t4: { name: "Tier 4 Astral Edge", icon: "⚔️", cat: "Weapon", atk: 48, str: 50, val: 900 },
+  arm_t1: { name: "Tier 1 Plate Set", icon: "🛡️", cat: "Armor", def: 8, val: 45 },
+  arm_t2: { name: "Tier 2 Plate Set", icon: "🛡️", cat: "Armor", def: 18, val: 140 },
+  arm_t3: { name: "Tier 3 Cobalt Plate", icon: "🛡️", cat: "Armor", def: 34, val: 400 },
+  arm_t4: { name: "Tier 4 Astral Plate", icon: "🛡️", cat: "Armor", def: 58, val: 1100 },
+  // Rare & Ultra-Rare Drops (Collection Log)
+  rare_ring_luck: { name: "Signet of Fortune", icon: "💍", cat: "Relic", atk: 8, str: 8, def: 8, rare: true, val: 2500 },
+  rare_wep_t5: { name: "Tier 5 Voidfang Dagger", icon: "🗡️", cat: "Weapon", atk: 72, str: 76, rare: true, val: 8500 },
+  rare_pet_imp: { name: "Cinder Imp Pet", icon: "🐾", cat: "Pet", rare: true, val: 0 },
+  rare_wep_t6: { name: "Tier 6 Sovereign Cleaver", icon: "🔥", cat: "Weapon", atk: 110, str: 118, rare: true, val: 25000 },
+  rare_pet_drake: { name: "Aether Hatchling Pet", icon: "🐉", cat: "Pet", rare: true, val: 0 }
+};
+
+const SKILL_ACTIONS = {
+  woodcutting: [
+    { id: "wc1", name: "Chop T1 Ash Tree", lv: 1, xp: 25, time: 2500, out: "log_t1", qty: 1 },
+    { id: "wc2", name: "Chop T2 Birch Tree", lv: 15, xp: 45, time: 3000, out: "log_t2", qty: 1 },
+    { id: "wc3", name: "Chop T3 Ironwood", lv: 35, xp: 85, time: 3600, out: "log_t3", qty: 1 },
+    { id: "wc4", name: "Chop T4 Elder Tree", lv: 60, xp: 165, time: 4200, out: "log_t4", qty: 1 }
+  ],
+  mining: [
+    { id: "mn1", name: "Mine T1 Rough Vein", lv: 1, xp: 28, time: 2600, out: "ore_t1", qty: 1 },
+    { id: "mn2", name: "Mine T2 Dense Vein", lv: 15, xp: 50, time: 3200, out: "ore_t2", qty: 1 },
+    { id: "mn3", name: "Mine T3 Cobalt Vein", lv: 35, xp: 95, time: 3800, out: "ore_t3", qty: 1 },
+    { id: "mn4", name: "Mine T4 Astral Vein", lv: 60, xp: 180, time: 4500, out: "ore_t4", qty: 1 }
+  ],
+  fishing: [
+    { id: "fs1", name: "Net T1 Minnows", lv: 1, xp: 22, time: 2400, out: "fish_raw_t1", qty: 1 },
+    { id: "fs2", name: "Fly-Fish T2 Trout", lv: 15, xp: 48, time: 3000, out: "fish_raw_t2", qty: 1 },
+    { id: "fs3", name: "Harpoon T3 Deep Tuna", lv: 35, xp: 90, time: 3600, out: "fish_raw_t3", qty: 1 },
+    { id: "fs4", name: "Cage T4 Leviathan", lv: 60, xp: 175, time: 4400, out: "fish_raw_t4", qty: 1 }
+  ],
+  cooking: [
+    { id: "ck1", name: "Cook T1 Minnow", lv: 1, xp: 30, time: 2000, req: { fish_raw_t1: 1 }, out: "food_t1", qty: 1 },
+    { id: "ck2", name: "Cook T2 Trout", lv: 15, xp: 60, time: 2200, req: { fish_raw_t2: 1 }, out: "food_t2", qty: 1 },
+    { id: "ck3", name: "Cook T3 Deep Tuna", lv: 35, xp: 110, time: 2500, req: { fish_raw_t3: 1 }, out: "food_t3", qty: 1 },
+    { id: "ck4", name: "Cook T4 Leviathan", lv: 60, xp: 210, time: 2800, req: { fish_raw_t4: 1 }, out: "food_t4", qty: 1 }
+  ],
+  smithing: [
+    { id: "sm1", name: "Forge T1 Blade (3x T1 Ore)", lv: 1, xp: 45, time: 3000, req: { ore_t1: 3 }, out: "wep_t1", qty: 1 },
+    { id: "sm2", name: "Forge T1 Plate (5x T1 Ore)", lv: 5, xp: 75, time: 3500, req: { ore_t1: 5 }, out: "arm_t1", qty: 1 },
+    { id: "sm3", name: "Forge T2 Blade (3x T2 Ore)", lv: 18, xp: 95, time: 3400, req: { ore_t2: 3 }, out: "wep_t2", qty: 1 },
+    { id: "sm4", name: "Forge T2 Plate (5x T2 Ore)", lv: 22, xp: 145, time: 3800, req: { ore_t2: 5 }, out: "arm_t2", qty: 1 },
+    { id: "sm5", name: "Forge T3 Greatsword (4x T3 Ore)", lv: 38, xp: 190, time: 4000, req: { ore_t3: 4 }, out: "wep_t3", qty: 1 },
+    { id: "sm6", name: "Forge T3 Plate (6x T3 Ore)", lv: 42, xp: 275, time: 4500, req: { ore_t3: 6 }, out: "arm_t3", qty: 1 },
+    { id: "sm7", name: "Forge T4 Astral Edge (5x T4 Ore)", lv: 62, xp: 380, time: 4800, req: { ore_t4: 5 }, out: "wep_t4", qty: 1 },
+    { id: "sm8", name: "Forge T4 Astral Plate (8x T4 Ore)", lv: 66, xp: 540, time: 5200, req: { ore_t4: 8 }, out: "arm_t4", qty: 1 }
+  ]
+};
+
+const MONSTERS = [
+  { id: "m1", name: "Bog Goblin", lv: 1, hp: 22, maxHit: 3, def: 2, xp: 35, gold: [5, 14],
+    drops: [{ item: "food_t1", chance: 3 }, { item: "rare_ring_luck", chance: 128 }] },
+  { id: "m2", name: "Ruin Skeleton", lv: 15, hp: 55, maxHit: 8, def: 12, xp: 85, gold: [18, 42],
+    drops: [{ item: "ore_t2", chance: 3 }, { item: "rare_ring_luck", chance: 96 }, { item: "rare_pet_imp", chance: 512 }] },
+  { id: "m3", name: "Cobalt Golem", lv: 35, hp: 125, maxHit: 16, def: 28, xp: 195, gold: [45, 110],
+    drops: [{ item: "ore_t3", chance: 2 }, { item: "rare_wep_t5", chance: 256 }, { item: "rare_pet_imp", chance: 400 }] },
+  { id: "m4", name: "Abyssal Stalker", lv: 55, hp: 240, maxHit: 27, def: 48, xp: 410, gold: [120, 260],
+    drops: [{ item: "food_t3", chance: 2 }, { item: "rare_wep_t5", chance: 128 }, { item: "rare_wep_t6", chance: 1000 }] },
+  { id: "m5", name: "Aether Dragon", lv: 75, hp: 460, maxHit: 42, def: 75, xp: 850, gold: [300, 650],
+    drops: [{ item: "ore_t4", chance: 2 }, { item: "rare_wep_t6", chance: 256 }, { item: "rare_pet_drake", chance: 1000 }] }
+];
+
+// ==================== 3. PLAYER STATE & SAVE ENGINE ====================
+const DEFAULT_STATE = {
+  gold: 25,
+  skills: { woodcutting: 0, mining: 0, fishing: 0, cooking: 0, smithing: 0, combat: 0 },
+  bank: { food_t1: 10 },
+  equipped: { weapon: null, armor: null, relic: null },
+  colLog: {},
+  kills: {},
+  currentTask: null, // { type: 'skill'|'combat', skill?, actionId?, monsterId? }
+  selectedFood: "food_t1",
+  lastSaved: Date.now()
+};
+
+let state = loadState();
+let currentTab = "skills";
+let selectedSkill = "woodcutting";
+let actionTimer = 0;
+let combatState = { monsterHp: 0, playerHp: 100, maxPlayerHp: 100 };
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem("runeidle_save_v1");
+    if (!raw) return structuredClone(DEFAULT_STATE);
+    return { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) };
+  } catch { return structuredClone(DEFAULT_STATE); }
+}
+
+function saveState() {
+  state.lastSaved = Date.now();
+  localStorage.setItem("runeidle_save_v1", JSON.stringify(state));
+}
+
+function getPlayerStats() {
+  const cLv = getLevel(state.skills.combat);
+  const w = state.equipped.weapon ? ITEMS[state.equipped.weapon] : { atk: 1, str: 1 };
+  const a = state.equipped.armor ? ITEMS[state.equipped.armor] : { def: 1 };
+  const r = state.equipped.relic ? ITEMS[state.equipped.relic] : { atk: 0, str: 0, def: 0 };
+  return {
+    maxHp: 50 + cLv * 5,
+    maxHit: Math.max(2, Math.floor((cLv + (w.str || 0) + (r.str || 0)) * 0.45)),
+    accuracy: cLv + (w.atk || 0) + (r.atk || 0),
+    defense: cLv + (a.def || 0) + (r.def || 0)
+  };
+}
+
+function addItem(id, qty = 1) {
+  state.bank[id] = (state.bank[id] || 0) + qty;
+  if (ITEMS[id]?.rare) {
+    state.colLog[id] = (state.colLog[id] || 0) + qty;
+    showRareBanner(`✨ RARE DROP: ${ITEMS[id].icon} ${ITEMS[id].name} added to your Collection Log!`);
+  }
+  autoEquipBest(id);
+}
+
+function autoEquipBest(id) {
+  const item = ITEMS[id];
+  if (!item) return;
+  if (item.cat === "Weapon") {
+    const cur = state.equipped.weapon ? ITEMS[state.equipped.weapon].str : 0;
+    if (item.str > cur) state.equipped.weapon = id;
+  } else if (item.cat === "Armor") {
+    const cur = state.equipped.armor ? ITEMS[state.equipped.armor].def : 0;
+    if (item.def > cur) state.equipped.armor = id;
+  } else if (item.cat === "Relic" && !state.equipped.relic) {
+    state.equipped.relic = id;
+  }
+}
+
+function showRareBanner(msg) {
+  const el = document.getElementById("rare-banner");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(window._rareTimeout);
+  window._rareTimeout = setTimeout(() => el.classList.add("hidden"), 6000);
+}
+
+// ==================== 4. OFFLINE AFK CALCULATOR (UP TO 12 HOURS) ====================
+function processOfflineProgress() {
+  if (!state.currentTask) return;
+  const now = Date.now();
+  const elapsedMs = Math.min(now - state.lastSaved, 12 * 3600 * 1000); // 12h cap
+  if (elapsedMs < 15000) return; // Ignore under 15 seconds
+
+  const mins = Math.floor(elapsedMs / 60000);
+  const summary = [];
+
+  if (state.currentTask.type === "skill") {
+    const list = SKILL_ACTIONS[state.currentTask.skill];
+    const act = list?.find(a => a.id === state.currentTask.actionId);
+    if (!act) return;
+    let loops = Math.floor(elapsedMs / act.time);
+    if (act.req) {
+      for (const [reqId, reqQty] of Object.entries(act.req)) {
+        const avail = Math.floor((state.bank[reqId] || 0) / reqQty);
+        loops = Math.min(loops, avail);
+      }
+      if (loops > 0) {
+        for (const [reqId, reqQty] of Object.entries(act.req)) state.bank[reqId] -= loops * reqQty;
+      }
+    }
+    if (loops > 0) {
+      const xpGain = loops * act.xp;
+      state.skills[state.currentTask.skill] += xpGain;
+      addItem(act.out, loops * act.qty);
+      summary.push(`<div>✅ Completed <b>${loops.toLocaleString()}x</b> ${act.name}</div>`);
+      summary.push(`<div>📈 Gained <b class="text-emerald-400">+${xpGain.toLocaleString()} XP</b> in ${state.currentTask.skill}</div>`);
+      summary.push(`<div>🎒 Looted <b>${(loops * act.qty).toLocaleString()}x ${ITEMS[act.out].name}</b></div>`);
+    } else {
+      summary.push(`<div class="text-rose-400">⚠️ Ran out of materials for ${act.name}.</div>`);
+      state.currentTask = null;
+    }
+  } else if (state.currentTask.type === "combat") {
+    const mon = MONSTERS.find(m => m.id === state.currentTask.monsterId);
+    if (!mon) return;
+    const stats = getPlayerStats();
+    const avgHit = Math.max(1, stats.maxHit * 0.55);
+    const killTimeMs = Math.max(3000, Math.ceil(mon.hp / avgHit) * 2000 + 1500);
+    const kills = Math.floor(elapsedMs / killTimeMs);
+    if (kills > 0) {
+      const xpGain = kills * mon.xp;
+      const goldGain = kills * Math.floor((mon.gold[0] + mon.gold[1]) / 2);
+      state.skills.combat += xpGain;
+      state.gold += goldGain;
+      state.kills[mon.id] = (state.kills[mon.id] || 0) + kills;
+      summary.push(`<div>⚔️ Defeated <b>${kills.toLocaleString()}x ${mon.name}</b></div>`);
+      summary.push(`<div>📈 Gained <b class="text-emerald-400">+${xpGain.toLocaleString()} Combat XP</b> & <b class="text-amber-300">+${goldGain.toLocaleString()} Gold</b></div>`);
+      for (const d of mon.drops) {
+        let dropCount = 0;
+        for (let i = 0; i < Math.min(kills, 5000); i++) if (Math.random() < 1 / d.chance) dropCount++;
+        if (dropCount > 0) {
+          addItem(d.item, dropCount);
+          summary.push(`<div>🎁 Looted <b>${dropCount}x ${ITEMS[d.item].icon} ${ITEMS[d.item].name}</b></div>`);
+        }
+      }
+    }
+  }
+
+  if (summary.length > 0) {
+    document.getElementById("offline-time-badge").textContent = mins >= 60 ? `${(mins/60).toFixed(1)}h AFK` : `${mins}m AFK`;
+    document.getElementById("offline-summary-body").innerHTML = summary.join("");
+    document.getElementById("offline-modal").classList.remove("hidden");
+  }
+}
+
+function closeOfflineModal() {
+  document.getElementById("offline-modal").classList.add("hidden");
+  render();
+}
+
+// ==================== 5. REAL-TIME GAME TICK (100ms) ====================
+setInterval(() => {
+  if (!state.currentTask) {
+    document.getElementById("action-progress").style.width = "0%";
+    return;
+  }
+
+  if (state.currentTask.type === "skill") {
+    const act = SKILL_ACTIONS[state.currentTask.skill]?.find(a => a.id === state.currentTask.actionId);
+    if (!act) return;
+    if (act.req) {
+      for (const [k, v] of Object.entries(act.req)) {
+        if ((state.bank[k] || 0) < v) {
+          state.currentTask = null;
+          document.getElementById("active-status").textContent = "Stopped — Out of materials";
+          render();
+          return;
+        }
+      }
+    }
+    actionTimer += 100;
+    const pct = Math.min(100, (actionTimer / act.time) * 100);
+    document.getElementById("action-progress").style.width = pct + "%";
+    document.getElementById("action-label").textContent = act.name;
+    document.getElementById("action-xp-rate").textContent = `+${Math.round((act.xp / act.time) * 3600000).toLocaleString()} XP/hr`;
+
+    if (actionTimer >= act.time) {
+      actionTimer = 0;
+      if (act.req) for (const [k, v] of Object.entries(act.req)) state.bank[k] -= v;
+      state.skills[state.currentTask.skill] += act.xp;
+      addItem(act.out, act.qty);
+      updateHeader();
+      if (currentTab === "skills" || currentTab === "bank") render();
+    }
+  } else if (state.currentTask.type === "combat") {
+    const mon = MONSTERS.find(m => m.id === state.currentTask.monsterId);
+    if (!mon) return;
+    const stats = getPlayerStats();
+    combatState.maxPlayerHp = stats.maxHp;
+    if (combatState.monsterHp <= 0) combatState.monsterHp = mon.hp;
+
+    actionTimer += 100;
+    const roundTime = 1800;
+    document.getElementById("action-progress").style.width = Math.min(100, (actionTimer / roundTime) * 100) + "%";
+    document.getElementById("action-label").textContent = `Fighting ${mon.name} (${combatState.monsterHp}/${mon.hp} HP)`;
+    document.getElementById("action-xp-rate").textContent = `+${mon.xp} XP / kill`;
+
+    if (actionTimer >= roundTime) {
+      actionTimer = 0;
+      // Player swing
+      const hitChance = Math.min(0.95, Math.max(0.35, stats.accuracy / (stats.accuracy + mon.def)));
+      if (Math.random() < hitChance) {
+        const dmg = Math.floor(Math.random() * stats.maxHit) + 1;
+        combatState.monsterHp = Math.max(0, combatState.monsterHp - dmg);
+      }
+      // Monster swing
+      if (combatState.monsterHp > 0) {
+        const mHitChance = Math.min(0.85, Math.max(0.15, (mon.lv + 10) / (mon.lv + 10 + stats.defense)));
+        if (Math.random() < mHitChance) {
+          const mDmg = Math.floor(Math.random() * mon.maxHit) + 1;
+          combatState.playerHp = Math.max(0, combatState.playerHp - mDmg);
+        }
+        // Auto-eat at 50% HP
+        if (combatState.playerHp <= stats.maxHp * 0.5 && (state.bank[state.selectedFood] || 0) > 0) {
+          state.bank[state.selectedFood]--;
+          combatState.playerHp = Math.min(stats.maxHp, combatState.playerHp + ITEMS[state.selectedFood].heal);
+        }
+        // Respawn player if knocked out
+        if (combatState.playerHp <= 0) {
+          combatState.playerHp = stats.maxHp;
+          combatState.monsterHp = mon.hp;
+        }
+      } else {
+        // Monster defeated!
+        state.skills.combat += mon.xp;
+        const g = Math.floor(Math.random() * (mon.gold[1] - mon.gold[0] + 1)) + mon.gold[0];
+        state.gold += g;
+        state.kills[mon.id] = (state.kills[mon.id] || 0) + 1;
+        for (const d of mon.drops) if (Math.random() < 1 / d.chance) addItem(d.item, 1);
+        combatState.monsterHp = mon.hp;
+      }
+      updateHeader();
+      if (currentTab === "combat") render();
+    }
+  }
+}, 100);
+
+setInterval(saveState, 10000);
+window.addEventListener("beforeunload", saveState);
+
+// ==================== 6. UI RENDERING ====================
+function startSkill(skill, actionId) {
+  state.currentTask = { type: "skill", skill, actionId };
+  actionTimer = 0;
+  document.getElementById("active-status").textContent = `Training ${skill.toUpperCase()}`;
+  saveState();
+  render();
+}
+
+function startCombat(monsterId) {
+  const mon = MONSTERS.find(m => m.id === monsterId);
+  const stats = getPlayerStats();
+  combatState = { monsterHp: mon.hp, playerHp: stats.maxHp, maxPlayerHp: stats.maxHp };
+  state.currentTask = { type: "combat", monsterId };
+  actionTimer = 0;
+  document.getElementById("active-status").textContent = `Fighting ${mon.name}`;
+  saveState();
+  render();
+}
+
+function stopTask() {
+  state.currentTask = null;
+  actionTimer = 0;
+  document.getElementById("active-status").textContent = "Idle — Select an action";
+  document.getElementById("action-label").textContent = "No active task";
+  document.getElementById("action-xp-rate").textContent = "+0 XP/hr";
+  saveState();
+  render();
+}
+
+function sellItem(id, qty) {
+  const count = Math.min(qty, state.bank[id] || 0);
+  if (count <= 0 || !ITEMS[id].val) return;
+  state.bank[id] -= count;
+  state.gold += count * ITEMS[id].val;
+  saveState();
+  updateHeader();
+  render();
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  ["skills", "combat", "bank", "collog", "social"].forEach(t => {
+    const btn = document.getElementById("nav-" + t);
+    btn.className = `py-2.5 flex flex-col items-center gap-0.5 ${t === tab ? "text-amber-400 font-bold" : "text-slate-400"}`;
+  });
+  render();
+}
+
+function updateHeader() {
+  document.getElementById("gold-display").textContent = state.gold.toLocaleString();
+  const total = Object.values(state.skills).reduce((s, xp) => s + getLevel(xp), 0);
+  document.getElementById("total-lv-display").textContent = total;
+}
+
+function render() {
+  updateHeader();
+  const root = document.getElementById("tab-content");
+
+  if (currentTab === "skills") {
+    const skillMeta = [
+      { id: "woodcutting", label: "Woodcutting", icon: "🪓" },
+      { id: "mining", label: "Mining", icon: "⛏️" },
+      { id: "fishing", label: "Fishing", icon: "🎣" },
+      { id: "cooking", label: "Cooking", icon: "🔥" },
+      { id: "smithing", label: "Smithing", icon: "🔨" }
+    ];
+    const xp = state.skills[selectedSkill];
+    const lv = getLevel(xp);
+    const nextXp = lv < 99 ? XP_TABLE[lv + 1] : xp;
+
+    root.innerHTML = `
+      <div class="grid grid-cols-5 gap-1.5">
+        ${skillMeta.map(s => {
+          const slv = getLevel(state.skills[s.id]);
+          const active = selectedSkill === s.id;
+          return `<button onclick="selectedSkill='${s.id}';render()" class="osrs-panel rounded-xl p-2 text-center ${active ? 'border-amber-400 bg-amber-500/10' : ''}">
+            <div class="text-lg">${s.icon}</div>
+            <div class="text-[10px] text-slate-300 truncate">${s.label}</div>
+            <div class="text-xs font-bold text-amber-400">Lv.${slv}</div>
+          </button>`;
+        }).join("")}
+      </div>
+
+      <div class="osrs-panel rounded-xl p-3 flex justify-between items-center">
+        <div>
+          <div class="text-sm font-bold capitalize text-amber-300">${selectedSkill} — Level ${lv}</div>
+          <div class="text-[11px] text-slate-400">XP: ${xp.toLocaleString()} / ${nextXp.toLocaleString()}</div>
+        </div>
+        ${state.currentTask ? `<button onclick="stopTask()" class="px-3 py-1.5 rounded-lg bg-rose-600/80 text-xs font-bold">Stop</button>` : ""}
+      </div>
+
+      <div class="space-y-2">
+        ${SKILL_ACTIONS[selectedSkill].map(act => {
+          const unlocked = lv >= act.lv;
+          const isRunning = state.currentTask?.actionId === act.id;
+          const reqStr = act.req ? Object.entries(act.req).map(([k,v]) => `${v}x ${ITEMS[k].name} (Have: ${state.bank[k]||0})`).join(", ") : `Produces: ${ITEMS[act.out].name} (In Bank: ${state.bank[act.out]||0})`;
+          return `<div class="osrs-panel rounded-xl p-3 flex items-center justify-between ${!unlocked ? 'opacity-45' : ''} ${isRunning ? 'border-emerald-400' : ''}">
+            <div class="space-y-0.5 pr-2">
+              <div class="text-sm font-semibold text-slate-100">${ITEMS[act.out].icon} ${act.name}</div>
+              <div class="text-[11px] text-slate-400">Lv.${act.lv} • +${act.xp} XP • ${(act.time/1000).toFixed(1)}s</div>
+              <div class="text-[11px] text-sky-300">${reqStr}</div>
+            </div>
+            <button ${!unlocked ? "disabled" : ""} onclick="startSkill('${selectedSkill}','${act.id}')"
+              class="osrs-btn px-3.5 py-2 rounded-xl text-xs font-bold ${isRunning ? 'bg-emerald-500 text-slate-950' : 'bg-amber-500 text-slate-950'}">
+              ${!unlocked ? `Lv.${act.lv}` : isRunning ? "Active" : "Train"}
+            </button>
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "combat") {
+    const stats = getPlayerStats();
+    const cLv = getLevel(state.skills.combat);
+    const foods = ["food_t1", "food_t2", "food_t3", "food_t4"];
+    root.innerHTML = `
+      <div class="osrs-panel rounded-xl p-3 space-y-2">
+        <div class="flex justify-between items-center">
+          <span class="font-bold text-amber-400 text-sm">⚔️ Combat Lv.${cLv}</span>
+          <span class="text-xs text-emerald-400 font-semibold">HP: ${combatState.playerHp}/${stats.maxHp}</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-[11px] bg-slate-900 p-2 rounded-lg text-center">
+          <div>Max Hit: <b class="text-amber-300">${stats.maxHit}</b></div>
+          <div>Accuracy: <b class="text-sky-300">${stats.accuracy}</b></div>
+          <div>Defense: <b class="text-emerald-300">${stats.defense}</b></div>
+        </div>
+        <div class="text-[11px] text-slate-300 flex flex-wrap gap-2 pt-1">
+          <span class="bg-slate-800 px-2 py-1 rounded">🗡️ ${state.equipped.weapon ? ITEMS[state.equipped.weapon].name : "Fists"}</span>
+          <span class="bg-slate-800 px-2 py-1 rounded">🛡️ ${state.equipped.armor ? ITEMS[state.equipped.armor].name : "Cloth"}</span>
+          ${state.equipped.relic ? `<span class="bg-amber-900/40 border border-amber-500/40 px-2 py-1 rounded">💍 ${ITEMS[state.equipped.relic].name}</span>` : ""}
+        </div>
+        <div class="pt-1">
+          <div class="text-[11px] text-slate-400 mb-1">Auto-Eat Food (triggers below 50% HP):</div>
+          <div class="grid grid-cols-4 gap-1.5">
+            ${foods.map(fid => `<button onclick="state.selectedFood='${fid}';render()"
+              class="p-1.5 rounded-lg border text-[10px] text-center ${state.selectedFood===fid ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-400'}">
+              <div>${ITEMS[fid].icon} +${ITEMS[fid].heal}</div>
+              <div>(${state.bank[fid]||0})</div>
+            </button>`).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        ${MONSTERS.map(m => {
+          const isFighting = state.currentTask?.monsterId === m.id;
+          const dropList = m.drops.map(d => `${ITEMS[d.item].icon} ${ITEMS[d.item].name} (1/${d.chance})`).join(" • ");
+          return `<div class="osrs-panel rounded-xl p-3 flex items-center justify-between ${isFighting ? 'border-rose-500' : ''}">
+            <div class="space-y-0.5 pr-2">
+              <div class="text-sm font-bold text-slate-100">${m.name} <span class="text-xs text-amber-400">Lv.${m.lv}</span></div>
+              <div class="text-[11px] text-slate-400">HP: ${m.hp} • Max Hit: ${m.maxHit} • Kills: ${(state.kills[m.id]||0).toLocaleString()}</div>
+              <div class="text-[10px] text-amber-300/90">${dropList}</div>
+            </div>
+            <button onclick="${isFighting ? 'stopTask()' : `startCombat('${m.id}')`}"
+              class="osrs-btn px-3.5 py-2 rounded-xl text-xs font-bold ${isFighting ? 'bg-rose-600 text-white' : 'bg-amber-500 text-slate-950'}">
+              ${isFighting ? "Flee" : "Fight"}
+            </button>
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "bank") {
+    const owned = Object.entries(state.bank).filter(([, qty]) => qty > 0);
+    root.innerHTML = `
+      <div class="osrs-panel rounded-xl p-3 flex justify-between items-center">
+        <span class="font-bold text-amber-400 text-sm">🎒 Bank Storage (${owned.length} items)</span>
+        <span class="text-[11px] text-slate-400">Best gear auto-equips</span>
+      </div>
+      <div class="space-y-2">
+        ${owned.length === 0 ? `<div class="text-center text-xs text-slate-500 py-8">Your bank is empty. Start skilling or fighting!</div>` :
+        owned.map(([id, qty]) => {
+          const it = ITEMS[id];
+          return `<div class="osrs-panel rounded-xl p-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-semibold">${it.icon} ${it.name} <span class="text-amber-400">x${qty.toLocaleString()}</span></div>
+              <div class="text-[11px] text-slate-400">${it.cat} • Value: ${it.val}g each</div>
+            </div>
+            ${it.val > 0 ? `<div class="flex gap-1.5">
+              <button onclick="sellItem('${id}',1)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs text-amber-300 font-semibold">Sell 1</button>
+              <button onclick="sellItem('${id}',${qty})" class="px-2.5 py-1.5 rounded-lg bg-amber-600/80 text-xs text-white font-semibold">Sell All</button>
+            </div>` : `<span class="text-[11px] text-purple-300 px-2">Untradeable</span>`}
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "collog") {
+    const rares = Object.entries(ITEMS).filter(([, it]) => it.rare);
+    const unlockedCount = rares.filter(([id]) => (state.colLog[id] || 0) > 0).length;
+    root.innerHTML = `
+      <div class="osrs-panel rounded-xl p-3 flex justify-between items-center">
+        <span class="font-bold text-amber-400 text-sm">🏆 Rare Collection Log</span>
+        <span class="text-xs font-bold text-emerald-400">${unlockedCount} / ${rares.length} Unlocked</span>
+      </div>
+      <div class="grid grid-cols-1 gap-2">
+        ${rares.map(([id, it]) => {
+          const count = state.colLog[id] || 0;
+          return `<div class="osrs-panel rounded-xl p-3 flex items-center justify-between ${count > 0 ? 'border-amber-400/60' : 'opacity-45'}">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">${it.icon}</span>
+              <div>
+                <div class="text-sm font-bold ${count > 0 ? 'text-amber-300' : 'text-slate-400'}">${it.name}</div>
+                <div class="text-[11px] text-slate-400">${it.cat}</div>
+              </div>
+            </div>
+            <div class="text-xs font-bold ${count > 0 ? 'text-emerald-400' : 'text-slate-500'}">
+              ${count > 0 ? `Obtained (${count})` : "Locked"}
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "social") {
+    root.innerHTML = `
+      <div class="osrs-panel rounded-xl p-4 space-y-2 border-sky-500/40">
+        <h2 class="text-sm font-bold text-sky-400">🌐 Live MMO Modules (Coming in Milestones 2–4)</h2>
+        <p class="text-xs text-slate-300">Your offline engine and AFK loop are live. Next updates will wire in:</p>
+        <ul class="text-xs text-slate-400 list-disc pl-4 space-y-1">
+          <li><b>Milestone 2:</b> Multi-step Quests & Timed World Events (2x Drop Surge, Shooting Stars)</li>
+          <li><b>Milestone 3:</b> Live Global Chat & Server-Wide Rare Drop Broadcasts</li>
+          <li><b>Milestone 4:</b> Player-to-Player Grand Exchange Trading</li>
+        </ul>
+      </div>
+      <div class="osrs-panel rounded-xl p-4 space-y-2.5">
+        <h3 class="text-sm font-bold text-amber-400">💾 Save Backup & Reset</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportSave()" class="py-2 rounded-xl bg-slate-800 text-xs font-bold text-sky-300">Copy Save Code</button>
+          <button onclick="importSave()" class="py-2 rounded-xl bg-slate-800 text-xs font-bold text-emerald-300">Paste Save Code</button>
+        </div>
+        <button onclick="if(confirm('Reset all RuneIdle progress?')){localStorage.removeItem('runeidle_save_v1');location.reload();}"
+          class="w-full py-2 rounded-xl bg-rose-950/70 border border-rose-800 text-xs text-rose-300 font-semibold">
+          Hard Reset Save
+        </button>
+      </div>
+    `;
+  }
+}
+
+function exportSave() {
+  saveState();
+  const code = btoa(JSON.stringify(state));
+  navigator.clipboard?.writeText(code);
+  alert("Save code copied to clipboard! Keep it safe before updates.");
+}
+
+function importSave() {
+  const code = prompt("Paste your RuneIdle save code:");
+  if (!code) return;
+  try {
+    state = { ...structuredClone(DEFAULT_STATE), ...JSON.parse(atob(code)) };
+    saveState();
+    render();
+    alert("Save restored!");
+  } catch { alert("Invalid save code."); }
+}
+
+// ==================== BOOT ====================
+processOfflineProgress();
+render();
+</script>
+</body>
+</html>
