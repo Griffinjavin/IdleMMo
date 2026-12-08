@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>RuneIdle — 2D Idle MMO RPG</title>
+  <title>RuneIdle — Idle MMO RPG</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background-color: #0f1115; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -112,7 +112,7 @@ function getLevel(xp) {
 }
 
 const ACTIVE_XP_MULT = 1.15;
-const HYBRID_RANK_MIN_TOTAL = 60; // Total Lv 60+ + 2 matching set pieces unlocks Hybrid Rank Buff
+const HYBRID_RANK_MIN_TOTAL = 60;
 
 // ==================== 2. COMBAT STYLES (MELEE / RANGED / MAGIC ONLY) ====================
 const COMBAT_MODES = {
@@ -133,6 +133,17 @@ const COMBAT_MODES = {
   }
 };
 
+// 7 Equipment Slots: Helm, Body, Legs, Weapon, Offhand (Shield / 2nd Weapon), Cape, Accessory
+const GEAR_SLOTS = [
+  { id: "Helm", label: "Helm", icon: "🪖" },
+  { id: "Body", label: "Body", icon: "👕" },
+  { id: "Legs", label: "Legs", icon: "👖" },
+  { id: "Weapon", label: "Weapon", icon: "🗡️" },
+  { id: "Offhand", label: "Shield / 2nd Wep", icon: "🛡️" },
+  { id: "Cape", label: "Cape", icon: "🧣" },
+  { id: "Accessory", label: "Accessory", icon: "💍" }
+];
+
 const RARITIES = [
   { id: "Common", color: "text-slate-300", border: "border-slate-700", mult: 1.0, stats: 1, dust: 3, weight: 58 },
   { id: "Uncommon", color: "text-emerald-400", border: "border-emerald-600/60", mult: 1.2, stats: 2, dust: 8, weight: 27 },
@@ -150,7 +161,7 @@ const SUBSTAT_POOL = [
   { key: "precision", label: "Precision", min: 3, max: 12, suffix: "" }
 ];
 
-// ==================== 3. ITEMS (WITH SET TAGS FOR HYBRID RANK BUFF) ====================
+// ==================== 3. ITEMS & GEAR SLOTS ====================
 const ITEMS = {
   log_t1: { name: "T1 Ash Log", icon: "🪵", cat: "Resource", val: 5 },
   log_t2: { name: "T2 Birch Log", icon: "🪵", cat: "Resource", val: 14 },
@@ -177,26 +188,44 @@ const ITEMS = {
   pot_crit: { name: "Precision Crit Elixir", icon: "🧴", cat: "Potion", buffText: "+10% Crit Chance & +25% Crit Dmg", critChance: 10, critDmg: 25, val: 45 },
   pot_def: { name: "Ironskin Tonic", icon: "🛡️", cat: "Potion", buffText: "+25% Defense", defBonus: 25, val: 28 },
 
-  // Gear with Set Tags (2 matching pieces + Total Lv 60+ = Hybrid Rank Buff)
+  // Weapons & Offhand (Shield / 2nd Weapon)
   wep_t1: { name: "Tier 1 Forged Blade", icon: "🗡️", cat: "Weapon", set: "Forged T1", baseAtk: 6, baseStr: 6, val: 35 },
   wep_t2: { name: "Tier 2 Briar Dirk", icon: "🗡️", cat: "Weapon", set: "Briar T2", baseAtk: 14, baseStr: 14, val: 110 },
   wep_t3: { name: "Tier 3 Cobalt Greatsword", icon: "⚔️", cat: "Weapon", set: "Cobalt T3", baseAtk: 28, baseStr: 28, val: 320 },
   wep_t4: { name: "Tier 4 Astral Edge", icon: "⚔️", cat: "Weapon", set: "Astral T4", baseAtk: 48, baseStr: 50, val: 900 },
 
-  arm_t1: { name: "Tier 1 Hide Jerkin", icon: "🛡️", cat: "Armor", set: "Forged T1", baseDef: 8, val: 45 },
-  arm_t2: { name: "Tier 2 Briar Mail", icon: "🛡️", cat: "Armor", set: "Briar T2", baseDef: 18, val: 140 },
-  arm_t3: { name: "Tier 3 Cobalt Plate", icon: "🛡️", cat: "Armor", set: "Cobalt T3", baseDef: 34, val: 400 },
-  arm_t4: { name: "Tier 4 Astral Plate", icon: "🛡️", cat: "Armor", set: "Astral T4", baseDef: 58, val: 1100 },
+  off_shield_t1: { name: "Tier 1 Buckler", icon: "🛡️", cat: "Offhand", set: "Forged T1", baseDef: 6, baseStr: 2, val: 35 },
+  off_wep_t2: { name: "Tier 2 Briar Off-Blade", icon: "🔪", cat: "Offhand", set: "Briar T2", baseAtk: 9, baseStr: 9, val: 105 },
+  off_shield_t3: { name: "Tier 3 Cobalt Bulwark", icon: "🛡️", cat: "Offhand", set: "Cobalt T3", baseDef: 22, baseStr: 10, val: 310 },
 
-  rare_ring_luck: { name: "Signet of Fortune", icon: "💍", cat: "Relic", set: "Fortune", baseAtk: 8, baseStr: 8, baseDef: 8, rare: true, val: 2500 },
+  // Helm, Body, Legs, Cape, Accessory
+  helm_t1: { name: "Tier 1 Iron Helm", icon: "🪖", cat: "Helm", set: "Forged T1", baseDef: 5, baseStr: 3, val: 35 },
+  helm_t2: { name: "Tier 2 Briar Hood", icon: "🪖", cat: "Helm", set: "Briar T2", baseDef: 11, baseStr: 7, val: 100 },
+  helm_t3: { name: "Tier 3 Cobalt Visor", icon: "🪖", cat: "Helm", set: "Cobalt T3", baseDef: 20, baseStr: 14, val: 290 },
+
+  body_t1: { name: "Tier 1 Hide Jerkin", icon: "👕", cat: "Body", set: "Forged T1", baseDef: 8, baseStr: 4, val: 45 },
+  body_t2: { name: "Tier 2 Briar Mail", icon: "👕", cat: "Body", set: "Briar T2", baseDef: 18, baseStr: 10, val: 140 },
+  body_t3: { name: "Tier 3 Cobalt Plate", icon: "👕", cat: "Body", set: "Cobalt T3", baseDef: 34, baseStr: 18, val: 400 },
+  body_t4: { name: "Tier 4 Astral Plate", icon: "👕", cat: "Body", set: "Astral T4", baseDef: 58, baseStr: 28, val: 1100 },
+
+  legs_t1: { name: "Tier 1 Leather Greaves", icon: "👖", cat: "Legs", set: "Forged T1", baseDef: 6, baseStr: 3, val: 40 },
+  legs_t2: { name: "Tier 2 Briar Leggings", icon: "👖", cat: "Legs", set: "Briar T2", baseDef: 14, baseStr: 8, val: 120 },
+  legs_t3: { name: "Tier 3 Cobalt Cuisses", icon: "👖", cat: "Legs", set: "Cobalt T3", baseDef: 26, baseStr: 15, val: 350 },
+
+  cape_t1: { name: "Tier 1 Traveler Cape", icon: "🧣", cat: "Cape", set: "Forged T1", baseDef: 4, baseAtk: 3, val: 30 },
+  cape_t2: { name: "Tier 2 Ranger Cloak", icon: "🧣", cat: "Cape", set: "Briar T2", baseDef: 9, baseAtk: 8, val: 95 },
+  cape_t3: { name: "Tier 3 Cobalt Mantle", icon: "🧣", cat: "Cape", set: "Cobalt T3", baseDef: 16, baseAtk: 15, val: 270 },
+
+  rare_ring_luck: { name: "Signet of Fortune", icon: "💍", cat: "Accessory", set: "Fortune", baseAtk: 8, baseStr: 8, baseDef: 8, rare: true, val: 2500 },
+  rare_anvil_charm: { name: "Masterwork Charm", icon: "🧿", cat: "Accessory", set: "Fortune", baseAtk: 5, baseStr: 12, baseDef: 5, rare: true, val: 4000 },
+
   rare_wep_t5: { name: "Tier 5 Voidfang Dagger", icon: "🗡️", cat: "Weapon", set: "Voidfang", baseAtk: 72, baseStr: 76, rare: true, val: 8500 },
   rare_pet_imp: { name: "Cinder Imp Pet", icon: "🐾", cat: "Pet", rare: true, val: 0 },
   rare_wep_t6: { name: "Tier 6 Sovereign Cleaver", icon: "🔥", cat: "Weapon", set: "Sovereign", baseAtk: 110, baseStr: 118, rare: true, val: 25000 },
   rare_pet_drake: { name: "Aether Hatchling Pet", icon: "🐉", cat: "Pet", rare: true, val: 0 },
   rare_amber: { name: "Ancient Forest Amber", icon: "🟠", cat: "Skilling Relic", rare: true, val: 1500 },
   rare_geode: { name: "Starlight Geode", icon: "🔮", cat: "Skilling Relic", rare: true, val: 1800 },
-  rare_bottle: { name: "Sunken Sea Reliquary", icon: "🏺", cat: "Skilling Relic", rare: true, val: 1600 },
-  rare_anvil_charm: { name: "Masterwork Anvil Charm", icon: "🧿", cat: "Relic", set: "Fortune", baseAtk: 5, baseStr: 12, baseDef: 5, rare: true, val: 4000 }
+  rare_bottle: { name: "Sunken Sea Reliquary", icon: "🏺", cat: "Skilling Relic", rare: true, val: 1600 }
 };
 
 const SKILL_ACTIONS = {
@@ -226,13 +255,16 @@ const SKILL_ACTIONS = {
   ],
   smithing: [
     { id: "sm1", name: "Forge T1 Blade (3x T1 Ore)", lv: 1, xp: 45, time: 3000, req: { ore_t1: 3 }, out: "wep_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 220 } },
-    { id: "sm2", name: "Forge T1 Jerkin (5x T1 Ore)", lv: 5, xp: 75, time: 3500, req: { ore_t1: 5 }, out: "arm_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 200 } },
-    { id: "sm3", name: "Forge T2 Briar Dirk (3x T2 Ore)", lv: 18, xp: 95, time: 3400, req: { ore_t2: 3 }, out: "wep_t2", qty: 1, rare: { item: "rare_anvil_charm", chance: 160 } },
-    { id: "sm4", name: "Forge T2 Briar Mail (5x T2 Ore)", lv: 22, xp: 145, time: 3800, req: { ore_t2: 5 }, out: "arm_t2", qty: 1, rare: { item: "rare_anvil_charm", chance: 150 } },
-    { id: "sm5", name: "Forge T3 Greatsword (4x T3 Ore)", lv: 38, xp: 190, time: 4000, req: { ore_t3: 4 }, out: "wep_t3", qty: 1, rare: { item: "rare_anvil_charm", chance: 120 } },
-    { id: "sm6", name: "Forge T3 Cobalt Plate (6x T3 Ore)", lv: 42, xp: 275, time: 4500, req: { ore_t3: 6 }, out: "arm_t3", qty: 1, rare: { item: "rare_anvil_charm", chance: 110 } },
-    { id: "sm7", name: "Forge T4 Astral Edge (5x T4 Ore)", lv: 62, xp: 380, time: 4800, req: { ore_t4: 5 }, out: "wep_t4", qty: 1, rare: { item: "rare_anvil_charm", chance: 85 } },
-    { id: "sm8", name: "Forge T4 Astral Plate (8x T4 Ore)", lv: 66, xp: 540, time: 5200, req: { ore_t4: 8 }, out: "arm_t4", qty: 1, rare: { item: "rare_anvil_charm", chance: 75 } }
+    { id: "sm2", name: "Forge T1 Body (5x T1 Ore)", lv: 5, xp: 75, time: 3500, req: { ore_t1: 5 }, out: "body_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 200 } },
+    { id: "sm3", name: "Forge T1 Helm (3x T1 Ore)", lv: 7, xp: 55, time: 2800, req: { ore_t1: 3 }, out: "helm_t1", qty: 1 },
+    { id: "sm4", name: "Forge T1 Legs (4x T1 Ore)", lv: 9, xp: 65, time: 3200, req: { ore_t1: 4 }, out: "legs_t1", qty: 1 },
+    { id: "sm5", name: "Forge T1 Buckler (4x T1 Ore)", lv: 11, xp: 70, time: 3200, req: { ore_t1: 4 }, out: "off_shield_t1", qty: 1 },
+    { id: "sm6", name: "Forge T2 Briar Dirk (3x T2 Ore)", lv: 18, xp: 95, time: 3400, req: { ore_t2: 3 }, out: "wep_t2", qty: 1, rare: { item: "rare_anvil_charm", chance: 160 } },
+    { id: "sm7", name: "Forge T2 Briar Body (5x T2 Ore)", lv: 22, xp: 145, time: 3800, req: { ore_t2: 5 }, out: "body_t2", qty: 1 },
+    { id: "sm8", name: "Forge T3 Greatsword (4x T3 Ore)", lv: 38, xp: 190, time: 4000, req: { ore_t3: 4 }, out: "wep_t3", qty: 1 },
+    { id: "sm9", name: "Forge T3 Cobalt Body (6x T3 Ore)", lv: 42, xp: 275, time: 4500, req: { ore_t3: 6 }, out: "body_t3", qty: 1 },
+    { id: "sm10", name: "Forge T4 Astral Edge (5x T4 Ore)", lv: 62, xp: 380, time: 4800, req: { ore_t4: 5 }, out: "wep_t4", qty: 1 },
+    { id: "sm11", name: "Forge T4 Astral Body (8x T4 Ore)", lv: 66, xp: 540, time: 5200, req: { ore_t4: 8 }, out: "body_t4", qty: 1 }
   ],
   alchemy: [
     { id: "al1", name: "Brew Auto-Strike Tincture (2x T1 Log)", lv: 1, xp: 35, time: 2400, req: { log_t1: 2 }, out: "pot_auto", qty: 2 },
@@ -243,15 +275,15 @@ const SKILL_ACTIONS = {
 };
 
 const MONSTERS = [
-  { id: "m1", name: "Bog Goblin Camp", short: "Goblin Camp", lv: 1, hp: 24, maxHit: 3, def: 2, xp: 35, gold: [5, 14], mapX: 0.36, mapY: 0.30, color: "#4ade80", icon: "👺",
-    drops: [{ item: "food_t1", chance: 3 }, { item: "pot_auto", chance: 5 }, { item: "wep_t1", chance: 10 }, { item: "arm_t1", chance: 12 }, { item: "rare_ring_luck", chance: 128 }] },
-  { id: "m2", name: "Wolf's Lair", short: "Wolf's Lair", lv: 15, hp: 60, maxHit: 8, def: 12, xp: 85, gold: [18, 42], mapX: 0.38, mapY: 0.72, color: "#fbbf24", icon: "🐺",
-    drops: [{ item: "ore_t2", chance: 3 }, { item: "pot_skill", chance: 5 }, { item: "wep_t2", chance: 12 }, { item: "arm_t2", chance: 14 }, { item: "rare_ring_luck", chance: 96 }, { item: "rare_pet_imp", chance: 512 }] },
-  { id: "m3", name: "Cobalt Cavern", short: "Cobalt Cave", lv: 35, hp: 135, maxHit: 16, def: 28, xp: 195, gold: [45, 110], mapX: 0.64, mapY: 0.28, color: "#38bdf8", icon: "🪨",
-    drops: [{ item: "ore_t3", chance: 2 }, { item: "pot_crit", chance: 5 }, { item: "wep_t3", chance: 15 }, { item: "rare_wep_t5", chance: 256 }, { item: "rare_pet_imp", chance: 400 }] },
-  { id: "m4", name: "Abyssal Rift", short: "Abyssal Rift", lv: 55, hp: 255, maxHit: 27, def: 48, xp: 410, gold: [120, 260], mapX: 0.66, mapY: 0.74, color: "#c084fc", icon: "🌀",
-    drops: [{ item: "food_t3", chance: 2 }, { item: "arm_t4", chance: 18 }, { item: "rare_wep_t5", chance: 128 }, { item: "rare_wep_t6", chance: 1000 }] },
-  { id: "m5", name: "Aether Sanctum", short: "Aether Sanctum", lv: 75, hp: 480, maxHit: 42, def: 75, xp: 850, gold: [300, 650], mapX: 0.88, mapY: 0.50, color: "#f43f5e", icon: "🐉",
+  { id: "m1", name: "Bog Goblin Camp", lv: 1, hp: 24, maxHit: 3, def: 2, xp: 35, gold: [5, 14], icon: "👺",
+    drops: [{ item: "food_t1", chance: 3 }, { item: "pot_auto", chance: 5 }, { item: "wep_t1", chance: 10 }, { item: "helm_t1", chance: 11 }, { item: "body_t1", chance: 12 }, { item: "legs_t1", chance: 12 }, { item: "cape_t1", chance: 14 }, { item: "rare_ring_luck", chance: 128 }] },
+  { id: "m2", name: "Wolf's Lair", lv: 15, hp: 60, maxHit: 8, def: 12, xp: 85, gold: [18, 42], icon: "🐺",
+    drops: [{ item: "ore_t2", chance: 3 }, { item: "pot_skill", chance: 5 }, { item: "wep_t2", chance: 12 }, { item: "off_wep_t2", chance: 13 }, { item: "helm_t2", chance: 13 }, { item: "body_t2", chance: 14 }, { item: "legs_t2", chance: 14 }, { item: "cape_t2", chance: 15 }, { item: "rare_ring_luck", chance: 96 }, { item: "rare_pet_imp", chance: 512 }] },
+  { id: "m3", name: "Cobalt Cavern", lv: 35, hp: 135, maxHit: 16, def: 28, xp: 195, gold: [45, 110], icon: "🪨",
+    drops: [{ item: "ore_t3", chance: 2 }, { item: "pot_crit", chance: 5 }, { item: "wep_t3", chance: 15 }, { item: "off_shield_t3", chance: 15 }, { item: "helm_t3", chance: 16 }, { item: "body_t3", chance: 16 }, { item: "legs_t3", chance: 16 }, { item: "cape_t3", chance: 17 }, { item: "rare_wep_t5", chance: 256 }, { item: "rare_pet_imp", chance: 400 }] },
+  { id: "m4", name: "Abyssal Rift", lv: 55, hp: 255, maxHit: 27, def: 48, xp: 410, gold: [120, 260], icon: "🌀",
+    drops: [{ item: "food_t3", chance: 2 }, { item: "body_t4", chance: 18 }, { item: "rare_wep_t5", chance: 128 }, { item: "rare_wep_t6", chance: 1000 }] },
+  { id: "m5", name: "Aether Sanctum", lv: 75, hp: 480, maxHit: 42, def: 75, xp: 850, gold: [300, 650], icon: "🐉",
     drops: [{ item: "ore_t4", chance: 2 }, { item: "rare_wep_t6", chance: 256 }, { item: "rare_pet_drake", chance: 1000 }] }
 ];
 
@@ -270,7 +302,7 @@ const QUESTS = [
     check: s => s.gearBag.some(g => g.baseId === "wep_t1") && (s.kills.m1 || 0) >= 10,
     progress: s => `T1 Weapon: ${s.gearBag.some(g => g.baseId === "wep_t1") ? 1 : 0}/1 • Goblins: ${Math.min(10, s.kills.m1||0)}/10`,
     rewardText: "+400 Gold & Rare Tier 1 Hide Jerkin",
-    claim: s => { s.gold += 400; grantGearDrop("arm_t1", true, "Rare"); }
+    claim: s => { s.gold += 400; grantGearDrop("body_t1", true, "Rare"); }
   },
   {
     id: "q3", title: "Angler's Provision",
@@ -298,12 +330,12 @@ const QUESTS = [
   }
 ];
 
-// ==================== 4. MMO WORLD PLAYERS (VISIBLE ON 2D MAP) ====================
+// ==================== 4. MMO WORLD DATA ====================
 const NPC_PLAYERS = [
-  { name: "Vexil", mode: "Magic", zone: "m2", color: "#c084fc", totalLv: 412, atk: 54, range: 51, mage: 58, def: 49, hp: 56 },
-  { name: "Kaelen", mode: "Magic", zone: "m4", color: "#38bdf8", totalLv: 368, atk: 20, range: 32, mage: 64, def: 42, hp: 52 },
-  { name: "MiraArrow", mode: "Ranged", zone: "m3", color: "#34d399", totalLv: 329, atk: 25, range: 61, mage: 18, def: 38, hp: 48 },
-  { name: "BramIron", mode: "Melee", zone: "town", color: "#fb923c", totalLv: 285, atk: 55, range: 15, mage: 12, def: 52, hp: 46 }
+  { name: "Vexil", mode: "Magic", totalLv: 412, atk: 54, range: 51, mage: 58, def: 49, hp: 56 },
+  { name: "Kaelen", mode: "Magic", totalLv: 368, atk: 20, range: 32, mage: 64, def: 42, hp: 52 },
+  { name: "MiraArrow", mode: "Ranged", totalLv: 329, atk: 25, range: 61, mage: 18, def: 38, hp: 48 },
+  { name: "BramIron", mode: "Melee", totalLv: 285, atk: 55, range: 15, mage: 12, def: 52, hp: 46 }
 ];
 
 const INITIAL_MARKET = [
@@ -313,7 +345,11 @@ const INITIAL_MARKET = [
   { id: "ge4", seller: "BramIron", itemId: "pot_auto", qty: 20, priceEach: 24 }
 ];
 
-// ==================== 5. PLAYER STATE & BANK TABS (MAIN + PER-TAB SLOTS) ====================
+// ==================== 5. PLAYER STATE & BANK TABS ====================
+const DEFAULT_EQUIPPED = {
+  Helm: null, Body: null, Legs: null, Weapon: null, Offhand: null, Cape: null, Accessory: null
+};
+
 const DEFAULT_STATE = {
   playerName: "Griffin",
   gold: 25,
@@ -327,15 +363,15 @@ const DEFAULT_STATE = {
   },
   bank: { food_t1: 10, pot_auto: 5 },
   gearBag: [],
-  equippedUid: { Weapon: null, Armor: null, Relic: null },
-  bankTabCaps: { main: 12, gear: 8, supplies: 10, potions: 8 },
+  equippedUid: cloneData(DEFAULT_EQUIPPED),
+  bankTabCaps: { main: 12, gear: 10, supplies: 10, potions: 8 },
   autoDismantleMax: "None",
   protectStat: "None",
   colLog: {},
   kills: {},
   completedQuests: [],
   chatLog: [
-    { user: "System", text: "Welcome to RuneIdle 2D MMO! Tap any camp on the map to walk & farm.", sys: true },
+    { user: "System", text: "Welcome to RuneIdle! Active players earn +15% XP across all skills.", sys: true },
     { user: "Vexil", text: "Equipping 2 matching set pieces at Total Lv.60+ unlocks the Hybrid Rank Buff!", sys: false }
   ],
   marketListings: cloneData(INITIAL_MARKET),
@@ -346,37 +382,20 @@ const DEFAULT_STATE = {
 
 let state = loadState();
 let currentTab = "combat";
-let bankSubTab = "main"; // "main" | "gear" | "supplies" | "potions"
+let bankSubTab = "main";
 let mmoSubTab = "chat";
 let selectedSkill = "woodcutting";
 let actionTimer = 0;
 let combatTurn = 0;
 let combatState = { monsterHp: 0, playerHp: 100, maxPlayerHp: 100, lastLog: "" };
 
-// 2D World Avatar & Floating Text State
-let mapAvatar = { x: 0.13, y: 0.50, targetX: 0.13, targetY: 0.50, zone: "town" };
-let floatingHits = [];
-
-function spawnFloatingHit(text, color = "#fbbf24") {
-  floatingHits.push({
-    text,
-    color,
-    x: mapAvatar.x + (Math.random() - 0.5) * 0.04,
-    y: mapAvatar.y - 0.06,
-    alpha: 1.0
-  });
-  if (floatingHits.length > 10) floatingHits.shift();
-}
-
 function isGearBase(id) {
-  return ["Weapon", "Armor", "Relic"].includes(ITEMS[id]?.cat);
+  return GEAR_SLOTS.some(s => s.id === ITEMS[id]?.cat);
 }
 
-// Per-Tab Bank Slot Helpers
 function getTabItems(tabId) {
   const allResources = Object.entries(state.bank || {}).filter(([id, qty]) => qty > 0 && ITEMS[id]);
   if (tabId === "main") {
-    // Main bank holds general resources + uncategorized overflow
     return allResources.filter(([id]) => ITEMS[id].cat === "Resource" || ITEMS[id].cat === "Skilling Relic");
   }
   if (tabId === "supplies") {
@@ -398,7 +417,7 @@ function getTabSlotUsage(tabId) {
 
 function getTargetTabForItem(id) {
   const cat = ITEMS[id]?.cat;
-  if (["Weapon", "Armor", "Relic"].includes(cat)) return "gear";
+  if (GEAR_SLOTS.some(s => s.id === cat)) return "gear";
   if (cat === "Food") return "supplies";
   if (cat === "Potion") return "potions";
   return "main";
@@ -408,7 +427,7 @@ function canFitItemInBank(id) {
   const tab = getTargetTabForItem(id);
   const { used, cap } = getTabSlotUsage(tab);
   if (tab === "gear") return used < cap;
-  if ((state.bank[id] || 0) > 0) return true; // already stacking in a slot
+  if ((state.bank[id] || 0) > 0) return true;
   return used < cap;
 }
 
@@ -426,12 +445,11 @@ function upgradeBankTab(tabId) {
   render();
 }
 
-// High-Level Rank Hybrid 2-Set Gear Buff Check
 function getHybridSetBuff() {
   const totalLv = Object.values(state.skills || {}).reduce((s, xp) => s + getLevel(xp), 0);
   const setCounts = {};
-  for (const cat of ["Weapon", "Armor", "Relic"]) {
-    const uid = state.equippedUid?.[cat];
+  for (const slot of GEAR_SLOTS) {
+    const uid = state.equippedUid?.[slot.id];
     const g = (state.gearBag || []).find(x => x && x.uid === uid);
     if (!g || !ITEMS[g.baseId]?.set) continue;
     const setName = ITEMS[g.baseId].set;
@@ -501,7 +519,6 @@ function grantGearDrop(baseId, silent = false, forceRarity = null) {
     return { dismantled: true, dustGain, gear };
   }
 
-  // Respect Gear Tab slot limit (auto-salvage to dust if Gear Tab is full)
   const { used, cap } = getTabSlotUsage("gear");
   if (used >= cap) {
     const dustGain = RARITIES.find(r => r.id === gear.rarity)?.dust || 3;
@@ -512,7 +529,9 @@ function grantGearDrop(baseId, silent = false, forceRarity = null) {
 
   state.gearBag.push(gear);
   const cat = ITEMS[baseId].cat;
-  if (!state.equippedUid[cat]) state.equippedUid[cat] = gear.uid;
+  if (cat in state.equippedUid && !state.equippedUid[cat]) {
+    state.equippedUid[cat] = gear.uid;
+  }
 
   if (!silent && (gear.rarity === "Epic" || ITEMS[baseId]?.rare)) {
     const msg = `✨ ${gear.rarity.toUpperCase()} DROP: ${ITEMS[baseId].icon} ${ITEMS[baseId].name}!`;
@@ -556,6 +575,14 @@ function loadState() {
       delete mergedSkills.combat;
     }
 
+    const oldEq = parsed.equippedUid || {};
+    const mergedEq = {
+      ...cloneData(DEFAULT_EQUIPPED),
+      ...oldEq,
+      Body: oldEq.Body || oldEq.Armor || null,
+      Accessory: oldEq.Accessory || oldEq.Relic || null
+    };
+
     const merged = {
       ...cloneData(DEFAULT_STATE),
       ...parsed,
@@ -566,7 +593,7 @@ function loadState() {
       skills: mergedSkills,
       bank: parsed.bank && typeof parsed.bank === "object" ? parsed.bank : cloneData(DEFAULT_STATE.bank),
       bankTabCaps: { ...DEFAULT_STATE.bankTabCaps, ...(parsed.bankTabCaps || {}) },
-      equippedUid: { ...DEFAULT_STATE.equippedUid, ...(parsed.equippedUid || {}) },
+      equippedUid: mergedEq,
       gearBag: Array.isArray(parsed.gearBag) ? parsed.gearBag : [],
       colLog: parsed.colLog && typeof parsed.colLog === "object" ? parsed.colLog : {},
       kills: parsed.kills && typeof parsed.kills === "object" ? parsed.kills : {},
@@ -583,7 +610,7 @@ function loadState() {
           const g = createGearInstance(id, "Common");
           merged.gearBag.push(g);
           const cat = ITEMS[id].cat;
-          if (!merged.equippedUid[cat]) merged.equippedUid[cat] = g.uid;
+          if (cat in merged.equippedUid && !merged.equippedUid[cat]) merged.equippedUid[cat] = g.uid;
         }
         delete merged.bank[id];
       }
@@ -631,7 +658,6 @@ function getPlayerStats() {
 
   const hybridBuff = getHybridSetBuff();
   if (hybridBuff.active) {
-    // Blend 35% of your highest secondary combat skill into primary scaling
     const secondaryMax = Math.max(
       state.combatMode !== "melee" ? atkLv : 0,
       state.combatMode !== "range" ? rngLv : 0,
@@ -653,8 +679,8 @@ function getPlayerStats() {
     precision: 0
   };
 
-  for (const cat of ["Weapon", "Armor", "Relic"]) {
-    const uid = state.equippedUid[cat];
+  for (const slot of GEAR_SLOTS) {
+    const uid = state.equippedUid?.[slot.id];
     const g = state.gearBag.find(x => x && x.uid === uid);
     if (!g || !ITEMS[g.baseId]) continue;
     const base = ITEMS[g.baseId];
@@ -722,7 +748,15 @@ function equipGear(uid) {
   const g = state.gearBag.find(x => x && x.uid === uid);
   if (!g || !ITEMS[g.baseId]) return;
   const cat = ITEMS[g.baseId].cat;
+  if (!(cat in state.equippedUid)) return;
   state.equippedUid[cat] = state.equippedUid[cat] === uid ? null : uid;
+  saveState();
+  render();
+}
+
+function unequipSlot(slotId) {
+  if (!(slotId in state.equippedUid)) return;
+  state.equippedUid[slotId] = null;
   saveState();
   render();
 }
@@ -764,181 +798,7 @@ function showBanner(msg) {
   window._rareTimeout = setTimeout(() => el.classList.add("hidden"), 5000);
 }
 
-// ==================== 6. 2D CAMP / TOWN / MOB AREA CANVAS RENDERER ====================
-function syncMapTargetToTask() {
-  if (state.currentTask?.type === "combat") {
-    const mon = MONSTERS.find(m => m.id === state.currentTask.monsterId);
-    if (mon) {
-      mapAvatar.targetX = mon.mapX;
-      mapAvatar.targetY = mon.mapY;
-      mapAvatar.zone = mon.id;
-      return;
-    }
-  }
-  mapAvatar.targetX = 0.13;
-  mapAvatar.targetY = 0.50;
-  mapAvatar.zone = "town";
-}
-
-function handleWorldMapTap(evt) {
-  const canvas = document.getElementById("world-map-canvas");
-  if (!canvas) return;
-  const rect = canvas.getBoundingClientRect();
-  const rx = (evt.clientX - rect.left) / rect.width;
-  const ry = (evt.clientY - rect.top) / rect.height;
-
-  // Check if tapped Town Square
-  if (Math.hypot(rx - 0.13, ry - 0.50) < 0.12) {
-    stopTask();
-    showBanner("🏘️ Walked back to Town Square (Safe Zone)");
-    return;
-  }
-
-  // Check if tapped a Mob Camp
-  for (const m of MONSTERS) {
-    if (Math.hypot(rx - m.mapX, ry - m.mapY) < 0.11) {
-      startCombat(m.id);
-      return;
-    }
-  }
-
-  // Check if tapped another player on the map
-  for (const p of NPC_PLAYERS) {
-    const pz = p.zone === "town" ? { mapX: 0.16, mapY: 0.36 } : MONSTERS.find(m => m.id === p.zone);
-    if (pz && Math.hypot(rx - pz.mapX, ry - pz.mapY) < 0.10) {
-      showBanner(`👤 ${p.name} (Lv.${p.totalLv} ${p.mode}) — Farming ${p.zone === "town" ? "Town" : pz.name}`);
-      return;
-    }
-  }
-}
-
-function drawWorldMap() {
-  const canvas = document.getElementById("world-map-canvas");
-  if (!canvas) return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth || 360;
-  const h = canvas.clientHeight || 175;
-  if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
-  }
-  const ctx = canvas.getContext("2d");
-  ctx.save();
-  ctx.scale(dpr, dpr);
-
-  // Move avatar smoothly toward target zone
-  mapAvatar.x += (mapAvatar.targetX - mapAvatar.x) * 0.12;
-  mapAvatar.y += (mapAvatar.targetY - mapAvatar.y) * 0.12;
-
-  // Background terrain
-  const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, "#13221c");
-  bg.addColorStop(0.5, "#151c24");
-  bg.addColorStop(1, "#221520");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-
-  // Roads connecting Town to Mob Camps
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
-  ctx.lineWidth = 3;
-  ctx.setLineDash([5, 5]);
-  for (const m of MONSTERS) {
-    ctx.beginPath();
-    ctx.moveTo(0.13 * w, 0.50 * h);
-    ctx.lineTo(m.mapX * w, m.mapY * h);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-
-  // Town Square Node
-  const tx = 0.13 * w, ty = 0.50 * h;
-  ctx.fillStyle = "rgba(245, 158, 11, 0.18)";
-  ctx.beginPath();
-  ctx.arc(tx, ty, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#f59e0b";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.font = "16px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("🏘️", tx, ty + 5);
-  ctx.fillStyle = "#fcd34d";
-  ctx.font = "bold 9px sans-serif";
-  ctx.fillText("Town Hub", tx, ty + 29);
-
-  // Mob Camp Nodes
-  for (const m of MONSTERS) {
-    const cx = m.mapX * w, cy = m.mapY * h;
-    const isActive = state.currentTask?.monsterId === m.id;
-    ctx.fillStyle = isActive ? "rgba(244, 63, 94, 0.28)" : "rgba(30, 41, 59, 0.85)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, isActive ? 20 : 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = isActive ? "#fb7185" : m.color;
-    ctx.lineWidth = isActive ? 2 : 1.2;
-    ctx.stroke();
-
-    ctx.font = "14px sans-serif";
-    ctx.fillText(m.icon, cx, cy + 5);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "bold 8.5px sans-serif";
-    ctx.fillText(`${m.short} (${m.lv})`, cx, cy + 25);
-  }
-
-  // Other MMO Players on the Map
-  const tSec = Date.now() / 1000;
-  NPC_PLAYERS.forEach((p, idx) => {
-    const base = p.zone === "town" ? { mapX: 0.14, mapY: 0.35 } : MONSTERS.find(m => m.id === p.zone);
-    if (!base) return;
-    const bobX = Math.cos(tSec * 1.4 + idx * 2) * 8;
-    const bobY = Math.sin(tSec * 1.8 + idx) * 5;
-    const px = base.mapX * w + bobX - 10;
-    const py = base.mapY * h + bobY - 12;
-
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.fillStyle = "#cbd5e1";
-    ctx.font = "8px sans-serif";
-    ctx.fillText(`${p.name}`, px, py - 8);
-  });
-
-  // Your Character Avatar
-  const ax = mapAvatar.x * w + 10;
-  const ay = mapAvatar.y * h - 10 + Math.sin(tSec * 4) * 2;
-  ctx.fillStyle = "#fbbf24";
-  ctx.beginPath();
-  ctx.arc(ax, ay, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle = "#fef08a";
-  ctx.font = "bold 9px sans-serif";
-  ctx.fillText(`★ ${state.playerName}`, ax, ay - 10);
-
-  // Floating Combat Numbers
-  for (let i = floatingHits.length - 1; i >= 0; i--) {
-    const fh = floatingHits[i];
-    fh.y -= 0.004;
-    fh.alpha -= 0.03;
-    if (fh.alpha <= 0) { floatingHits.splice(i, 1); continue; }
-    ctx.globalAlpha = fh.alpha;
-    ctx.fillStyle = fh.color;
-    ctx.font = "bold 11px sans-serif";
-    ctx.fillText(fh.text, fh.x * w, fh.y * h);
-    ctx.globalAlpha = 1;
-  }
-
-  ctx.restore();
-}
-
-// ==================== 7. OFFLINE AFK CALCULATOR ====================
+// ==================== 6. OFFLINE AFK CALCULATOR ====================
 function processOfflineProgress() {
   if (!state.currentTask || typeof state.lastSaved !== "number") return;
   const now = Date.now();
@@ -1022,11 +882,8 @@ function processOfflineProgress() {
 }
 function closeOfflineModal() { document.getElementById("offline-modal").classList.add("hidden"); render(); }
 
-// ==================== 8. REAL-TIME GAME TICK (100ms) ====================
+// ==================== 7. REAL-TIME GAME TICK (100ms) ====================
 setInterval(() => {
-  syncMapTargetToTask();
-  if (currentTab === "combat") drawWorldMap();
-
   if (!state.currentTask) {
     const bar = document.getElementById("action-progress");
     if (bar) bar.style.width = "0%";
@@ -1098,10 +955,8 @@ setInterval(() => {
         }
         combatState.monsterHp = Math.max(0, combatState.monsterHp - rawDmg);
         combatState.lastLog = `${isSkillCast ? `${modeObj.icon} ${modeObj.skillLabel}` : `${modeObj.icon} Hit`}: ${rawDmg}${isCrit ? " CRIT!" : ""}`;
-        spawnFloatingHit(`-${rawDmg}${isCrit ? "!" : ""}`, isCrit ? "#f43f5e" : "#fbbf24");
       } else {
         combatState.lastLog = "💨 Missed!";
-        spawnFloatingHit("Miss", "#94a3b8");
       }
 
       if (combatState.monsterHp > 0) {
@@ -1140,7 +995,7 @@ setInterval(() => {
 setInterval(saveState, 10000);
 window.addEventListener("beforeunload", saveState);
 
-// ==================== 9. MMO ACTIONS (CHAT & GRAND EXCHANGE) ====================
+// ==================== 8. MMO ACTIONS ====================
 function sendChatMessage() {
   const input = document.getElementById("chat-input");
   const msg = (input?.value || "").trim();
@@ -1196,7 +1051,7 @@ function listMarketItem() {
   render();
 }
 
-// ==================== 10. UI RENDERING ====================
+// ==================== 9. UI RENDERING ====================
 function startSkill(skill, actionId) {
   state.currentTask = { type: "skill", skill, actionId };
   actionTimer = 0;
@@ -1213,7 +1068,6 @@ function startCombat(monsterId) {
   combatTurn = 0;
   state.currentTask = { type: "combat", monsterId };
   actionTimer = 0;
-  syncMapTargetToTask();
   document.getElementById("active-status").textContent = `Farming ${mon.name}`;
   saveState();
   render();
@@ -1222,8 +1076,7 @@ function startCombat(monsterId) {
 function stopTask() {
   state.currentTask = null;
   actionTimer = 0;
-  syncMapTargetToTask();
-  document.getElementById("active-status").textContent = "Idle — Town Square";
+  document.getElementById("active-status").textContent = "Idle — Town Hub";
   document.getElementById("action-label").textContent = "No active task";
   document.getElementById("action-xp-rate").textContent = "+0 XP/hr";
   saveState();
@@ -1280,6 +1133,7 @@ function renderGearCard(g) {
       <div>
         <div class="text-sm font-bold ${rObj.color}">
           ${base.icon} ${base.name}${plusVal > 0 ? ` +${plusVal}` : ""}
+          <span class="text-[10px] text-slate-400 ml-1">[${base.cat}]</span>
           <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-900 ml-1">${g.rarity || "Common"}</span>
           ${base.set ? `<span class="text-[10px] bg-amber-500/15 text-amber-300 px-1.5 py-0.5 rounded ml-1">[${base.set}]</span>` : ""}
           ${isEq ? `<span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded ml-1">Equipped</span>` : ""}
@@ -1379,13 +1233,15 @@ function render() {
       const mHpPct = activeMon ? Math.max(0, Math.min(100, (combatState.monsterHp / activeMon.hp) * 100)) : 0;
 
       root.innerHTML = `
-        <!-- 2D POCKETMMO WORLD VIEWPORT (TOWN + MOB CAMPS + PLAYERS) -->
-        <div class="osrs-panel rounded-xl p-2 space-y-1.5 border-amber-500/40">
-          <div class="flex justify-between items-center px-1">
-            <span class="text-[11px] font-bold text-amber-400">🗺️ World Map (Tap Town or Camp to Move)</span>
-            <span class="text-[10px] text-emerald-400 font-semibold">🟢 ${NPC_PLAYERS.length + 1} Adventurers</span>
+        <!-- CURRENT LOCATION / CAMP BAR (NO MAP / NO MOVING DOTS) -->
+        <div class="osrs-panel rounded-xl px-3 py-2 flex items-center justify-between">
+          <div class="text-xs">
+            <span class="text-slate-400">Location:</span>
+            <b class="text-amber-300 ml-1">${activeMon ? `${activeMon.icon} ${activeMon.name}` : "🏘️ Town Hub"}</b>
           </div>
-          <canvas id="world-map-canvas" onclick="handleWorldMapTap(event)" class="w-full h-44 rounded-lg border border-slate-800 cursor-pointer block"></canvas>
+          ${activeMon
+            ? `<button onclick="stopTask()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-[11px] text-slate-200 font-semibold">Return to Town</button>`
+            : `<span class="text-[11px] text-emerald-400 font-semibold">Safe Zone</span>`}
         </div>
 
         <!-- 5 COMBAT SKILLS BAR -->
@@ -1397,7 +1253,7 @@ function render() {
           <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🔮 Mag</div><div class="text-xs font-bold text-purple-400">Lv.${getLevel(state.skills.mage)}</div></div>
         </div>
 
-        <!-- STYLE SWITCHER (MELEE / RANGE / MAGE ONLY) + 2-SET HYBRID RANK BUFF -->
+        <!-- STYLE SWITCHER (MELEE / RANGED / MAGIC ONLY) + 2-SET HYBRID RANK BUFF -->
         <div class="osrs-panel rounded-xl p-3 space-y-2">
           <div class="flex justify-between items-center">
             <span class="text-xs font-bold text-amber-400 uppercase tracking-wider">Combat Style</span>
@@ -1417,7 +1273,6 @@ function render() {
           </div>
           <p class="text-[11px] text-slate-400">${modeObj.desc}</p>
 
-          <!-- HYBRID 2-SET RANK BUFF BANNER -->
           <div class="p-2 rounded-lg border text-[11px] ${hb.active ? 'border-purple-400/70 bg-purple-500/15 text-purple-200' : 'border-slate-800 bg-slate-900/80 text-slate-400'}">
             ${hb.active
               ? `🔀 <b>HYBRID RANK BUFF ACTIVE (${hb.setName} 2-Set):</b> +35% Secondary Skill Scaling, +15% Auto Dmg, +20% Skill Dmg, +5% Crit!`
@@ -1484,7 +1339,6 @@ function render() {
           }).join("")}
         </div>
       `;
-      drawWorldMap();
     }
 
     else if (currentTab === "quests") {
@@ -1527,7 +1381,6 @@ function render() {
       const tabItems = getTabItems(bankSubTab);
 
       root.innerHTML = `
-        <!-- BANK TABS WITH PER-TAB SLOT COUNTERS -->
         <div class="grid grid-cols-4 gap-1.5">
           ${tabDefs.map(t => {
             const u = getTabSlotUsage(t.id);
@@ -1539,7 +1392,6 @@ function render() {
           }).join("")}
         </div>
 
-        <!-- TAB CAPACITY & UPGRADE BAR -->
         <div class="osrs-panel rounded-xl p-3 flex items-center justify-between border-sky-500/30">
           <div>
             <div class="text-xs font-bold text-sky-300 uppercase">${bankSubTab} Tab Storage: ${activeUsage.used} / ${activeUsage.cap} Slots</div>
@@ -1551,6 +1403,27 @@ function render() {
         </div>
 
         ${bankSubTab === "gear" ? `
+        <!-- 7-SLOT EQUIPMENT LOADOUT (HELM, BODY, LEGS, WEAPON, SHIELD/2ND WEP, CAPE, ACCESSORY) -->
+        <div class="osrs-panel rounded-xl p-3 space-y-2 border-amber-500/40">
+          <div class="text-xs font-bold text-amber-400 uppercase tracking-wider">Equipped Gear Slots</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            ${GEAR_SLOTS.map(slot => {
+              const eqUid = state.equippedUid?.[slot.id];
+              const eqGear = state.gearBag.find(g => g && g.uid === eqUid);
+              const eqBase = eqGear ? ITEMS[eqGear.baseId] : null;
+              return `<div class="p-2 rounded-lg bg-slate-900 border ${eqBase ? 'border-emerald-500/40' : 'border-slate-800'} flex items-center justify-between gap-1.5">
+                <div class="min-w-0">
+                  <div class="text-[10px] text-slate-400">${slot.icon} ${slot.label}</div>
+                  <div class="text-[11px] font-bold truncate ${eqBase ? 'text-emerald-300' : 'text-slate-500'}">
+                    ${eqBase ? `${eqBase.name}${eqGear.plus > 0 ? ` +${eqGear.plus}` : ""}` : "Empty"}
+                  </div>
+                </div>
+                ${eqBase ? `<button onclick="unequipSlot('${slot.id}')" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] text-rose-300 font-semibold shrink-0">Remove</button>` : ""}
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+
         <div class="osrs-panel rounded-xl p-3 space-y-2 border-purple-500/40">
           <div class="flex justify-between items-center">
             <span class="text-xs font-bold text-purple-300">✨ Auto-Dismantle Filter</span>
@@ -1759,7 +1632,6 @@ function importSave() {
 
 // ==================== BOOT ====================
 updatePresenceBadge();
-syncMapTargetToTask();
 if (state.currentTask) {
   const label = state.currentTask.type === "skill"
     ? `Training ${state.currentTask.skill.toUpperCase()}`
