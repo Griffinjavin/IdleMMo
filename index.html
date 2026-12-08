@@ -339,11 +339,6 @@ const PROFESSIONS = {
   ]
 };
 
-const VIEW_W = 412, VIEW_H = 740;
-const WORLD_W = 2120, WORLD_H = 1840;
-const CIRCLE_RADIUS = 104;
-const NODE_RADIUS = CIRCLE_RADIUS + 26;
-
 const FIELD_NODES = [
   { x: 340, y: 1280, kind: "ore", tier: "T1", label: "T1 Rough Ore", color: "#94a3b8", accent: "#cbd5e1", prof: "mining", actionId: "m1a" },
   { x: 495, y: 1315, kind: "ore", tier: "T1", label: "T1 Tin Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b" },
@@ -622,7 +617,6 @@ function getRealisticGroundPattern(ctx, world) {
   g.fillStyle = world.ground;
   g.fillRect(0, 0, 240, 240);
 
-  // Faceted low-poly ground shading triangles
   for (let i = 0; i < 35; i++) {
     const x0 = seededRand(i * 12 + 1) * 240;
     const y0 = seededRand(i * 17 + 2) * 240;
@@ -641,7 +635,6 @@ function getRealisticGroundPattern(ctx, world) {
     g.fill();
   }
 
-  // Glowing lava/ember cracks for volcanic biome
   if (world.id !== "map3") {
     for (let i = 0; i < 15; i++) {
       const cx = seededRand(i * 33 + 7) * 240;
@@ -656,7 +649,6 @@ function getRealisticGroundPattern(ctx, world) {
     }
   }
 
-  // Low-poly stones
   for (let i = 0; i < 22; i++) {
     const rx = seededRand(i * 41 + 5) * 240;
     const ry = seededRand(i * 47 + 9) * 240;
@@ -1428,7 +1420,6 @@ function advanceBots(elapsedMs = 100) {
       b.taskMs = (b.taskMs ?? 10000) - elapsedMs;
       if (b.taskMs <= 0) {
         b.moveAngle = (b.moveAngle || 0) + 0.85 + Math.random() * 0.7;
-        const radius = 50 + Math.random() * 95;
         b.goalX = Math.max(90, Math.min(WORLD_W - 90, b.role.homeX + Math.cos(b.moveAngle) * 105));
         b.goalY = Math.max(100, Math.min(WORLD_H - 100, b.role.homeY + Math.sin(b.moveAngle) * 105));
         b.isMoving = true;
@@ -1602,7 +1593,6 @@ function addDmgFloat(wx, wy, txt, color = "#fef08a") {
   dmgFloats.push({ x: wx, y: wy, txt, color, life: 28 });
 }
 
-// Low-poly 3D-to-2D vector renderer
 function drawLowPolyPolygon(ctx, points, color, strokeColor = "rgba(0,0,0,0.22)", strokeW = 1.0) {
   if (points.length < 3) return;
   ctx.beginPath();
@@ -1620,7 +1610,6 @@ function drawLowPolyPolygon(ctx, points, color, strokeColor = "rgba(0,0,0,0.22)"
   }
 }
 
-// Low-poly 3D-to-2D human character with proper archery bow hand positioning
 function drawHumanSprite(ctx, x, y, opts = {}) {
   const {
     hairStyle = "short",
@@ -1647,118 +1636,94 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.translate(x, y + bob);
   ctx.scale(scale, scale);
 
-  // Retro contact shadow
   ctx.beginPath();
   ctx.ellipse(0, 15.5, 12, 5.5, 0, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(10, 10, 15, 0.42)";
   ctx.fill();
 
-  // Back Quiver for Archer
   if (styleKey === "range") {
-    // low-poly quiver on back
     drawLowPolyPolygon(ctx, [[-5.5, -9], [-2.5, -11], [-1.5, -5], [-4.5, -3]], "#543315");
-    // Fletching arrow tips sticking out
     drawLowPolyPolygon(ctx, [[-6.5, -12], [-5.5, -14], [-4.5, -11]], "#facc15");
     drawLowPolyPolygon(ctx, [[-4.8, -13], [-3.8, -15], [-2.8, -12]], "#d97706");
   }
 
-  // Back Cloak / Cape
   if (cloak || armorTier === "T5") {
     const capeC = armorTier === "T5" ? "#166534" : "#1f3a1f";
     drawLowPolyPolygon(ctx, [[-6.5, -5], [6.5, -5], [7.8, 14], [0, 15.5], [-7.8, 14]], capeC);
     drawLowPolyPolygon(ctx, [[-4.5, -2], [4.5, -2], [5.2, 13.5], [0, 15], [-5.2, 13.5]], shadeHex(capeC, 16));
   }
 
-  // Low-poly faceted legs
   const legC = armorPal && (hasLegs || armorTier) ? armorPal.secondary : "#3b2314";
   drawLowPolyPolygon(ctx, [[-5.2, 3.5], [-1.5, 3.5], [-1.2, 13.2], [-5.2, 13.2]], legC);
   drawLowPolyPolygon(ctx, [[1.5, 3.5], [5.2, 3.5], [5.2, 13.2], [1.2, 13.2]], shadeHex(legC, -12));
 
-  // Boot cuffs / greaves
   const bootC = armorPal ? armorPal.primary : "#1c120c";
   drawLowPolyPolygon(ctx, [[-5.5, 9.5], [-1.2, 9.5], [-0.8, 14.5], [-5.8, 14.5]], bootC);
   drawLowPolyPolygon(ctx, [[1.2, 9.5], [5.5, 9.5], [5.8, 14.5], [0.8, 14.5]], bootC);
 
-  // Faceted Torso
   const bodyC = armorPal ? armorPal.primary : tunicColor;
   drawLowPolyPolygon(ctx, [[-7.2, -5.5], [0, -6], [7.2, -5.5], [5.5, 4], [-5.5, 4]], bodyC);
-  // Chest facet lines
   drawLowPolyPolygon(ctx, [[-6.5, -5], [0, -5.5], [0, 3.5], [-5, 3.5]], shadeHex(bodyC, 22));
   drawLowPolyPolygon(ctx, [[0, -5.5], [6.5, -5], [5, 3.5], [0, 3.5]], shadeHex(bodyC, -20));
 
   if (armorPal) {
-    // Low-poly harness/belt
     drawLowPolyPolygon(ctx, [[-5.6, 1], [5.6, 1], [5.4, 3.2], [-5.4, 3.2]], armorPal.trim);
     drawLowPolyPolygon(ctx, [[-1.2, 0.4], [1.2, 0.4], [1.2, 3.6], [-1.2, 3.6]], "#fef08a");
   }
 
-  // Left Arm (holding bow forward in natural archer pose)
   const armC = armorPal ? armorPal.secondary : skinColor;
   if (styleKey === "range") {
-    // Left arm extended holding bow
     drawLowPolyPolygon(ctx, [[5.5, -4], [11.5, -2], [11.2, 0.5], [5.5, -1.5]], shadeHex(armC, 15));
-    // Hand grip
     drawLowPolyPolygon(ctx, [[11.5, -2.5], [13.2, -2.5], [13.2, 0.5], [11.5, 0.5]], skinColor);
   } else {
-    // Normal resting arm
     drawLowPolyPolygon(ctx, [[5.5, -4.5], [8.5, -4.2], [7.5, 4.5], [4.5, 4.5]], armC);
   }
 
-  // Right Arm (drawing bowstring or swinging weapon)
   if (styleKey === "range") {
-    // Right hand drawn back near chest/cheek
     drawLowPolyPolygon(ctx, [[-5.5, -4], [-9.5, -5], [-8.5, -1.5], [-5.5, -1.5]], armC);
     drawLowPolyPolygon(ctx, [[-9.5, -5.2], [-11.5, -4.8], [-11.2, -2.2], [-9.5, -2.5]], skinColor);
   } else {
     drawLowPolyPolygon(ctx, [[-5.5, -4.5], [-8.5, -4.2], [-7.5, 4.5], [-4.5, 4.5]], shadeHex(armC, -12));
   }
 
-  // Bow rendering: T1-T5 detailed low-poly bow in hand
   if (styleKey === "range") {
     const bowC = wepPal.blade || "#8c5630";
     const bTrim = wepPal.trim || "#d97706";
 
-    // Curve bow facets held vertically in hand (at x=12.5)
     ctx.strokeStyle = bowC;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(10.5, -16.5);
     ctx.lineTo(13.2, -10.5);
-    ctx.lineTo(12.8, -1.2); // Hand grip area
+    ctx.lineTo(12.8, -1.2);
     ctx.lineTo(13.5, 6.5);
     ctx.lineTo(11.2, 13.5);
     ctx.stroke();
 
-    // Bow tips / wraps
     ctx.fillStyle = bTrim;
     ctx.beginPath();
     ctx.arc(10.5, -16.5, 1.4, 0, Math.PI * 2);
     ctx.arc(11.2, 13.5, 1.4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Taut Bowstring connecting tips
     ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
     ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.moveTo(10.5, -16.5);
-    ctx.lineTo(-4.5, -3.5); // Drawn back to right hand
+    ctx.lineTo(-4.5, -3.5);
     ctx.lineTo(11.2, 13.5);
     ctx.stroke();
 
-    // Nocked Arrow ready to fire
     ctx.strokeStyle = "#e2e8f0";
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(-4.5, -3.5);
-    ctx.lineTo(16.5, -3.5); // Arrow pointing forward
+    ctx.lineTo(16.5, -3.5);
     ctx.stroke();
 
-    // Arrowhead
     drawLowPolyPolygon(ctx, [[16.5, -4.5], [19.5, -3.5], [16.5, -2.5]], "#94a3b8");
-    // Arrow fletching
     drawLowPolyPolygon(ctx, [[-4.5, -4.8], [-3.0, -3.5], [-4.5, -2.2]], "#d97706");
   } else if (styleKey === "melee") {
-    // Sword
     ctx.strokeStyle = shadeHex(wepPal.blade, 30);
     ctx.lineWidth = 2.1;
     ctx.beginPath();
@@ -1769,7 +1734,6 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.fillStyle = wepPal.trim;
     ctx.fillRect(6.2, -0.5, 4.2, 2.1);
   } else if (styleKey === "mage") {
-    // Staff
     ctx.strokeStyle = "#6b3e26";
     ctx.lineWidth = 2.0;
     ctx.beginPath();
@@ -1783,17 +1747,13 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.fill();
   }
 
-  // Head and Low-poly Archer Coif / Hat
   drawLowPolyPolygon(ctx, [[-4.5, -10.5], [4.5, -10.5], [4.8, -5.5], [-4.8, -5.5]], skinColor);
   drawLowPolyPolygon(ctx, [[-4.2, -10], [0, -10.2], [0, -5.8], [-4.4, -5.8]], shadeHex(skinColor, 15));
 
-  // Low-poly archer coif / hat
   const hatC = armorPal ? armorPal.primary : "#2d5a27";
   drawLowPolyPolygon(ctx, [[-5.8, -9.8], [0, -15.5], [5.8, -9.8], [6.2, -8.2], [-6.2, -8.2]], hatC);
-  // Feather on cap
   drawLowPolyPolygon(ctx, [[0, -15.5], [-3.2, -18.5], [-1.2, -15.2]], "#dc2626");
 
-  // Eyes
   ctx.fillStyle = "#1c1917";
   ctx.fillRect(-2.1, -8.5, 1.1, 1.1);
   ctx.fillRect(1.2, -8.5, 1.1, 1.1);
@@ -1801,7 +1761,6 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.restore();
 }
 
-// 3D-to-2D Low-Poly Faceted Mobs
 function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
   ctx.save();
   ctx.translate(x, y + bob);
@@ -1809,7 +1768,6 @@ function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
   ctx.scale(s, s);
 
   if (kind === "blorch") {
-    // Faceted low-poly magma monster
     ctx.beginPath();
     ctx.moveTo(-15, 6);
     ctx.lineTo(-14, -4);
@@ -1827,17 +1785,14 @@ function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
     ctx.strokeStyle = "#431407";
     ctx.stroke();
 
-    // Polygonal facets & ember cracks
     drawLowPolyPolygon(ctx, [[-13, -1], [-7, -11], [0, -14], [-3, -2]], "#f97316");
     drawLowPolyPolygon(ctx, [[0, -14], [8, -12], [11, -2], [2, -3]], "#c2410c");
     drawLowPolyPolygon(ctx, [[-12, 1], [-2, -2], [-6, 6], [-12, 5]], "#b45309");
     drawLowPolyPolygon(ctx, [[2, -3], [12, 1], [11, 6], [5, 6]], "#9a3412");
 
-    // Jagged horn spikes
     drawLowPolyPolygon(ctx, [[-8, -14], [-10, -19], [-4, -13]], "#7c2d12");
     drawLowPolyPolygon(ctx, [[8, -14], [10, -19], [4, -13]], "#7c2d12");
 
-    // Angry low-poly eyes & brow
     drawLowPolyPolygon(ctx, [[-7, -5], [-2, -3], [-3.5, -1.5]], "#fef08a");
     drawLowPolyPolygon(ctx, [[7, -5], [2, -3], [3.5, -1.5]], "#fef08a");
 
@@ -1847,10 +1802,8 @@ function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
     ctx.arc(4.5, -3.2, 1.0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Grumpy polygonal mouth
     drawLowPolyPolygon(ctx, [[-4, 3], [0, 1.5], [4, 3], [0, 4.5]], "#292524");
   } else if (kind === "fizzik") {
-    // Low-poly flame imp
     drawLowPolyPolygon(ctx, [[-6, -2], [-2, -15], [0, -10], [3, -16], [5, -4], [0, 7]], "#f97316");
     drawLowPolyPolygon(ctx, [[-3, -4], [0, -12], [3, -5], [0, 4]], "#fde047");
 
@@ -1860,7 +1813,6 @@ function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
     ctx.arc(2.5, -2, 1.2, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Faceted Stone Imp
     drawLowPolyPolygon(ctx, [[-10, 8], [-9, -8], [0, -13], [9, -8], [10, 8], [0, 11]], "#64748b");
     drawLowPolyPolygon(ctx, [[-7, -6], [0, -11], [-1, -1], [-6, 5]], "#94a3b8");
     drawLowPolyPolygon(ctx, [[0, -11], [7, -6], [6, 5], [-1, -1]], "#475569");
@@ -1884,7 +1836,6 @@ function drawRockSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.fillStyle = "rgba(10, 10, 15, 0.45)";
   ctx.fill();
 
-  // Faceted low-poly rock
   drawLowPolyPolygon(ctx, [[-18, 7], [-14, -10], [-2, -17], [13, -11], [18, 5], [4, 11]], fn.color);
   drawLowPolyPolygon(ctx, [[-12, -8], [-2, -15], [6, -8], [-3, 1]], fn.accent);
   drawLowPolyPolygon(ctx, [[-16, 4], [-12, -8], [-3, 1], [-11, 7]], shadeHex(fn.color, -16));
@@ -1901,10 +1852,8 @@ function drawTreeSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.fillStyle = "rgba(10, 10, 15, 0.45)";
   ctx.fill();
 
-  // Low-poly tree trunk
   drawLowPolyPolygon(ctx, [[-5, 14], [-3, -2], [3, -2], [5, 14]], "#543315");
 
-  // Faceted foliage
   drawLowPolyPolygon(ctx, [[-18, 1], [-12, -12], [0, -22], [12, -12], [18, 1], [0, 5]], fn.canopy);
   drawLowPolyPolygon(ctx, [[-12, -10], [0, -20], [8, -10], [-2, -4]], fn.highlight);
 
@@ -2114,7 +2063,6 @@ function drawArena() {
     ctx.fillText(`x${m.bars}`, m.x + bw / 2 + 8, m.y + 14);
   });
 
-  // Bow arrow / magic beams
   for (let i = attackBeams.length - 1; i >= 0; i--) {
     const b = attackBeams[i];
     ctx.save();
