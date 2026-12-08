@@ -150,6 +150,15 @@ const TIER_PALETTES = {
   }
 };
 
+function shadeHex(hex, amt) {
+  const clean = (hex || "#888888").replace("#", "");
+  const num = parseInt(clean.length === 3 ? clean.split("").map(c => c + c).join("") : clean, 16);
+  const r = Math.max(0, Math.min(255, ((num >> 16) & 255) + amt));
+  const g = Math.max(0, Math.min(255, ((num >> 8) & 255) + amt));
+  const b = Math.max(0, Math.min(255, (num & 255) + amt));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 const ITEMS = {
   log_t1: { name: "T1 Ash Log", icon: "🪵", cat: "Resource", val: 6 },
   log_t1b: { name: "T1 Willow Log", icon: "🪵", cat: "Resource", val: 10 },
@@ -1568,7 +1577,7 @@ function addDmgFloat(wx, wy, txt, color = "#fef08a") {
   dmgFloats.push({ x: wx, y: wy, txt, color, life: 28 });
 }
 
-// Lean, athletic human 2D proportions with visible T1-T5 armor & weapons
+// High-detail shaded realistic 2D human character with directional light, gradients, and visible T1-T5 gear
 function drawHumanSprite(ctx, x, y, opts = {}) {
   const {
     hairStyle = "messy",
@@ -1595,104 +1604,154 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.translate(x, y + bob);
   ctx.scale(scale, scale);
 
-  // Ground shadow
+  // Soft realistic contact shadow
+  const shGrad = ctx.createRadialGradient(0, 16.5, 2, 0, 16.5, 13.5);
+  shGrad.addColorStop(0, "rgba(10, 15, 25, 0.48)");
+  shGrad.addColorStop(0.65, "rgba(10, 15, 25, 0.22)");
+  shGrad.addColorStop(1, "rgba(10, 15, 25, 0)");
   ctx.beginPath();
-  ctx.ellipse(0, 16, 11.5, 5.2, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(15, 23, 42, 0.34)";
+  ctx.ellipse(0, 16.5, 13.5, 6.2, 0, 0, Math.PI * 2);
+  ctx.fillStyle = shGrad;
   ctx.fill();
 
   if (armorPal?.glow) {
     ctx.beginPath();
-    ctx.arc(0, 0, 18.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 19, 0, Math.PI * 2);
     ctx.strokeStyle = armorPal.glow;
-    ctx.globalAlpha = 0.32;
-    ctx.lineWidth = 2.6;
+    ctx.globalAlpha = 0.34;
+    ctx.lineWidth = 2.8;
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
   if (ringColor) {
     ctx.beginPath();
-    ctx.arc(0, 1, 16.5, 0, Math.PI * 2);
+    ctx.arc(0, 1, 17, 0, Math.PI * 2);
     ctx.strokeStyle = ringColor;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.7;
     ctx.stroke();
   }
 
-  // Lean cape/cloak behind slim torso
+  // Draped fabric cape/cloak with fold shading
   if (cloak || armorTier === "T5") {
+    const capeBase = armorTier === "T5" ? "#5c0d0d" : "#881d1d";
+    const capeGrad = ctx.createLinearGradient(-8, -4, 8, 14);
+    capeGrad.addColorStop(0, shadeHex(capeBase, 24));
+    capeGrad.addColorStop(0.55, capeBase);
+    capeGrad.addColorStop(1, shadeHex(capeBase, -36));
+
     ctx.beginPath();
-    ctx.moveTo(-6.2, -3.5);
-    ctx.quadraticCurveTo(-9.5, 7, -6.5, 13.5);
-    ctx.lineTo(6.5, 13.5);
-    ctx.quadraticCurveTo(9.5, 7, 6.2, -3.5);
+    ctx.moveTo(-6.4, -3.5);
+    ctx.quadraticCurveTo(-10.2, 7.2, -7.2, 14.2);
+    ctx.quadraticCurveTo(0, 15.8, 7.2, 14.2);
+    ctx.quadraticCurveTo(10.2, 7.2, 6.4, -3.5);
     ctx.closePath();
-    ctx.fillStyle = armorTier === "T5" ? "#450a0a" : "#7f1d1d";
+    ctx.fillStyle = capeGrad;
     ctx.fill();
-    ctx.lineWidth = 1.25;
-    ctx.strokeStyle = "#1c0909";
+    ctx.lineWidth = 1.15;
+    ctx.strokeStyle = "rgba(24, 12, 12, 0.78)";
+    ctx.stroke();
+
+    // Cloth fold crease lines
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(-2.5, -1);
+    ctx.quadraticCurveTo(-3.6, 6.5, -2.8, 13.8);
+    ctx.moveTo(2.5, -1);
+    ctx.quadraticCurveTo(3.4, 6.5, 2.6, 13.8);
     ctx.stroke();
   }
 
-  // Slim, athletic legs & boots / greaves
-  ctx.fillStyle = armorPal && (hasLegs || armorTier) ? armorPal.secondary : "#3e2723";
-  ctx.strokeStyle = "#1c1917";
-  ctx.lineWidth = 1.15;
+  // Lean athletic legs & boots / greaves with cylindrical shading
+  const legBase = armorPal && (hasLegs || armorTier) ? armorPal.secondary : "#3b261f";
+  const legGrad = ctx.createLinearGradient(-5, 4, 5, 15);
+  legGrad.addColorStop(0, shadeHex(legBase, 22));
+  legGrad.addColorStop(0.5, legBase);
+  legGrad.addColorStop(1, shadeHex(legBase, -34));
+
+  ctx.fillStyle = legGrad;
+  ctx.strokeStyle = "rgba(20, 16, 14, 0.82)";
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.roundRect(-4.6, 4.5, 3.6, 10, 1.5);
-  ctx.roundRect(1.0, 4.5, 3.6, 10, 1.5);
+  ctx.roundRect(-4.6, 4.5, 3.6, 10.2, 1.5);
+  ctx.roundRect(1.0, 4.5, 3.6, 10.2, 1.5);
   ctx.fill();
   ctx.stroke();
 
   if (armorPal && (hasLegs || armorTier)) {
-    ctx.fillStyle = armorPal.primary;
+    const greaveGrad = ctx.createLinearGradient(-4.3, 5.5, 4.3, 12);
+    greaveGrad.addColorStop(0, shadeHex(armorPal.primary, 32));
+    greaveGrad.addColorStop(0.55, armorPal.primary);
+    greaveGrad.addColorStop(1, shadeHex(armorPal.primary, -35));
+    ctx.fillStyle = greaveGrad;
     ctx.fillRect(-4.3, 5.5, 3.0, 6.2);
     ctx.fillRect(1.3, 5.5, 3.0, 6.2);
+
     ctx.fillStyle = armorPal.trim;
     ctx.fillRect(-3.6, 7.2, 1.6, 1.3);
     ctx.fillRect(2.0, 7.2, 1.6, 1.3);
   }
 
-  // Lean athletic V-taper torso (narrow waist, defined shoulders)
+  // Lean athletic V-taper torso with top-left key light gradient
+  const torsoBase = armorPal ? armorPal.primary : tunicColor;
+  const torsoGrad = ctx.createLinearGradient(-7.5, -5, 7.5, 5.5);
+  torsoGrad.addColorStop(0, shadeHex(torsoBase, 34));
+  torsoGrad.addColorStop(0.48, torsoBase);
+  torsoGrad.addColorStop(1, shadeHex(torsoBase, -38));
+
   ctx.beginPath();
   ctx.moveTo(-7.2, -4.5);
   ctx.lineTo(7.2, -4.5);
   ctx.lineTo(5.2, 5.2);
   ctx.lineTo(-5.2, 5.2);
   ctx.closePath();
-  ctx.fillStyle = armorPal ? armorPal.primary : tunicColor;
+  ctx.fillStyle = torsoGrad;
   ctx.fill();
-  ctx.lineWidth = 1.55;
-  ctx.strokeStyle = "#1e1b18";
+  ctx.lineWidth = 1.35;
+  ctx.strokeStyle = "rgba(22, 18, 15, 0.85)";
+  ctx.stroke();
+
+  // Subtle fabric/metallic specular highlight along left chest
+  ctx.strokeStyle = "rgba(255, 250, 235, 0.24)";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-5.5, -3.4);
+  ctx.lineTo(-4.1, 4.0);
   ctx.stroke();
 
   if (armorPal) {
     if (effArmorStyle === "melee") {
-      // Lean breastplate bevel + belt + compact pauldrons
       ctx.beginPath();
       ctx.moveTo(-4.8, -3.2);
       ctx.lineTo(0, 2.5);
       ctx.lineTo(4.8, -3.2);
       ctx.strokeStyle = armorPal.trim;
-      ctx.lineWidth = 1.35;
+      ctx.lineWidth = 1.3;
       ctx.stroke();
 
-      ctx.fillStyle = armorPal.secondary;
+      ctx.fillStyle = shadeHex(armorPal.secondary, -15);
       ctx.fillRect(-5.6, 2.2, 11.2, 2.0);
       ctx.fillStyle = armorPal.trim;
       ctx.fillRect(-1.4, 2.0, 2.8, 2.4);
 
-      // Compact shoulder pauldrons
-      ctx.fillStyle = armorPal.primary;
-      ctx.strokeStyle = "#1e1b18";
-      ctx.lineWidth = 1.25;
+      const pauldronGrad = ctx.createRadialGradient(-7.8, -4.2, 0.5, -7.3, -3.2, 3.6);
+      pauldronGrad.addColorStop(0, shadeHex(armorPal.primary, 45));
+      pauldronGrad.addColorStop(1, shadeHex(armorPal.primary, -35));
+      ctx.fillStyle = pauldronGrad;
+      ctx.strokeStyle = "rgba(22, 18, 15, 0.85)";
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
       ctx.arc(-7.3, -3.2, 3.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
       ctx.arc(7.3, -3.2, 3.1, 0, Math.PI * 2);
+      ctx.fillStyle = shadeHex(armorPal.primary, -10);
       ctx.fill();
       ctx.stroke();
     } else if (effArmorStyle === "range") {
-      // Slim ranger chest straps
       ctx.strokeStyle = armorPal.trim;
       ctx.lineWidth = 1.35;
       ctx.beginPath();
@@ -1702,9 +1761,8 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
       ctx.lineTo(-4.4, 3.5);
       ctx.stroke();
     } else if (effArmorStyle === "mage") {
-      // Slim mage robe trim
       ctx.strokeStyle = armorPal.trim;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.35;
       ctx.beginPath();
       ctx.moveTo(-2.4, -4.2);
       ctx.lineTo(-2.4, 5.0);
@@ -1714,25 +1772,37 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     }
   }
 
-  // Slim arms & hands
-  ctx.strokeStyle = "#1e1b18";
-  ctx.lineWidth = 1.2;
-  ctx.fillStyle = armorPal ? armorPal.secondary : skinColor;
+  // Slim arms & hands with shaded skin/sleeve
+  const armBase = armorPal ? armorPal.secondary : skinColor;
+  const armGrad = ctx.createLinearGradient(-9, -3.5, 9, 4.5);
+  armGrad.addColorStop(0, shadeHex(armBase, 26));
+  armGrad.addColorStop(1, shadeHex(armBase, -30));
+
+  ctx.strokeStyle = "rgba(22, 18, 15, 0.82)";
+  ctx.lineWidth = 1.1;
+  ctx.fillStyle = armGrad;
   ctx.beginPath();
   ctx.roundRect(-8.8, -3.5, 2.6, 8.2, 1.3);
   ctx.roundRect(6.2, -3.5, 2.6, 8.2, 1.3);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = armorPal ? armorPal.trim : skinColor;
+  const handBase = armorPal ? armorPal.trim : skinColor;
+  const handGrad = ctx.createRadialGradient(-7.8, 4.5, 0.3, -7.5, 5.2, 2.5);
+  handGrad.addColorStop(0, shadeHex(handBase, 28));
+  handGrad.addColorStop(1, shadeHex(handBase, -26));
+  ctx.fillStyle = handGrad;
   ctx.beginPath();
   ctx.arc(-7.5, 5.2, 2.2, 0, Math.PI * 2);
   ctx.arc(7.5, 5.2, 2.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Offhand Kiteshield if equipped
+  // Offhand Kiteshield
   if (hasShield) {
     const sPal = armorPal || TIER_PALETTES.melee.T1;
+    const sGrad = ctx.createLinearGradient(-12.2, -3.5, -7.2, 6.8);
+    sGrad.addColorStop(0, shadeHex(sPal.primary, 35));
+    sGrad.addColorStop(1, shadeHex(sPal.primary, -35));
     ctx.beginPath();
     ctx.moveTo(-12.2, -3.5);
     ctx.lineTo(-7.2, -3.5);
@@ -1740,21 +1810,29 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.lineTo(-9.7, 6.8);
     ctx.lineTo(-12.2, 3.2);
     ctx.closePath();
-    ctx.fillStyle = sPal.primary;
+    ctx.fillStyle = sGrad;
     ctx.fill();
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = 1.2;
     ctx.strokeStyle = sPal.trim;
     ctx.stroke();
   }
 
   // Weapon scaled to equipped tier
   if (styleKey === "melee") {
-    ctx.strokeStyle = wepPal.blade;
-    ctx.lineWidth = weaponTier === "T5" ? 2.8 : 2.2;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.7)";
+    ctx.lineWidth = weaponTier === "T5" ? 3.8 : 3.1;
     ctx.beginPath();
     ctx.moveTo(7.8, 3.5);
     ctx.lineTo(17.5, -11.5);
     ctx.stroke();
+
+    ctx.strokeStyle = shadeHex(wepPal.blade, 30);
+    ctx.lineWidth = weaponTier === "T5" ? 2.2 : 1.7;
+    ctx.beginPath();
+    ctx.moveTo(7.8, 3.5);
+    ctx.lineTo(17.5, -11.5);
+    ctx.stroke();
+
     ctx.strokeStyle = wepPal.trim;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -1762,37 +1840,65 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.lineTo(10.2, 4.2);
     ctx.stroke();
   } else if (styleKey === "range") {
-    ctx.strokeStyle = wepPal.blade;
-    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = shadeHex(wepPal.blade, 22);
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
     ctx.arc(9.2, 0.5, 8.8, -1.1, 1.1);
     ctx.stroke();
   } else if (styleKey === "mage") {
-    ctx.strokeStyle = "#78350f";
-    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = "#5c2d0c";
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
     ctx.moveTo(8.5, 7.5);
     ctx.lineTo(10.8, -12.5);
     ctx.stroke();
+
+    const orbGrad = ctx.createRadialGradient(9.8, -15.2, 0.5, 10.8, -14.2, 3.8);
+    orbGrad.addColorStop(0, "#ffffff");
+    orbGrad.addColorStop(0.45, wepPal.blade);
+    orbGrad.addColorStop(1, shadeHex(wepPal.blade, -40));
     ctx.beginPath();
-    ctx.arc(10.8, -14.2, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = wepPal.blade;
+    ctx.arc(10.8, -14.2, 3.4, 0, Math.PI * 2);
+    ctx.fillStyle = orbGrad;
     ctx.fill();
   }
 
-  // Head
+  // Realistic shaded head with 3D spherical lighting
+  const headGrad = ctx.createRadialGradient(-2.2, -12.2, 1.0, 0, -9.2, 6.4);
+  headGrad.addColorStop(0, shadeHex(skinColor, 26));
+  headGrad.addColorStop(0.6, skinColor);
+  headGrad.addColorStop(1, shadeHex(skinColor, -34));
+
   ctx.beginPath();
   ctx.arc(0, -9.2, 5.8, 0, Math.PI * 2);
-  ctx.fillStyle = skinColor;
+  ctx.fillStyle = headGrad;
   ctx.fill();
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = "#1e1b18";
+  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = "rgba(24, 18, 14, 0.82)";
   ctx.stroke();
 
-  // Hair styles
-  ctx.fillStyle = hairColor;
-  ctx.strokeStyle = "#1e1b18";
-  ctx.lineWidth = 1.1;
+  // Subtle realistic eyes & brow shading
+  ctx.fillStyle = "rgba(24, 18, 14, 0.85)";
+  ctx.beginPath();
+  ctx.arc(-2.0, -8.5, 0.85, 0, Math.PI * 2);
+  ctx.arc(2.0, -8.5, 0.85, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.beginPath();
+  ctx.arc(-2.25, -8.75, 0.35, 0, Math.PI * 2);
+  ctx.arc(1.75, -8.75, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Shaded hair with highlight sheen
+  const hairGrad = ctx.createLinearGradient(-6, -17, 6, -7);
+  hairGrad.addColorStop(0, shadeHex(hairColor, 34));
+  hairGrad.addColorStop(0.55, hairColor);
+  hairGrad.addColorStop(1, shadeHex(hairColor, -34));
+
+  ctx.fillStyle = hairGrad;
+  ctx.strokeStyle = "rgba(18, 14, 12, 0.82)";
+  ctx.lineWidth = 1.05;
   if (hairStyle === "long") {
     ctx.beginPath();
     ctx.arc(0, -10.5, 6.2, Math.PI * 0.9, Math.PI * 2.1);
@@ -1851,6 +1957,11 @@ function drawRockSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.lineWidth = inRange ? 2.4 : 1.5;
   ctx.stroke();
 
+  const rockGrad = ctx.createLinearGradient(-15, -20, 15, 12);
+  rockGrad.addColorStop(0, shadeHex(fn.color, 28));
+  rockGrad.addColorStop(0.6, fn.color);
+  rockGrad.addColorStop(1, shadeHex(fn.color, -38));
+
   ctx.beginPath();
   ctx.moveTo(-20, 9);
   ctx.lineTo(-15, -11);
@@ -1859,9 +1970,9 @@ function drawRockSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.lineTo(21, 7);
   ctx.lineTo(6, 13);
   ctx.closePath();
-  ctx.fillStyle = fn.color;
+  ctx.fillStyle = rockGrad;
   ctx.fill();
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2.0;
   ctx.strokeStyle = "#0f172a";
   ctx.stroke();
 
@@ -1919,13 +2030,13 @@ function drawTreeSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   grad.addColorStop(1, "#14532d");
   ctx.fillStyle = grad;
   ctx.fill();
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2.0;
   ctx.strokeStyle = inRange ? "#fef08a" : "#052e16";
   ctx.stroke();
 
   ctx.beginPath();
   ctx.ellipse(-6, -13, 6, 4, -0.35, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
   ctx.fill();
 
   ctx.restore();
@@ -2237,8 +2348,13 @@ function drawPreviewCanvas() {
   if (!c) return;
   const ctx = c.getContext("2d");
   ctx.clearRect(0, 0, c.width, c.height);
-  ctx.fillStyle = "#f4e6c8";
+
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, c.height);
+  bgGrad.addColorStop(0, "#fdf6e7");
+  bgGrad.addColorStop(1, "#e8d5b0");
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, c.width, c.height);
+
   const app = state.appearance || defState().appearance;
   const eqVis = getPlayerEquipmentVisuals();
   drawHumanSprite(ctx, c.width / 2, c.height / 2 + 6, {
@@ -3184,7 +3300,7 @@ setInterval(stepTick, 100);
 setInterval(save, 8000);
 if (!state.starterDone) document.getElementById("starter-modal").classList.remove("hidden");
 render();
-if (pendingRecap) showRecapModal(pendingRecerap);
+if (pendingRecap) showRecapModal(pendingRecap);
 </script>
 </body>
 </html>
