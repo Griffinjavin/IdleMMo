@@ -380,7 +380,7 @@ const TOWN_STATIONS = [
 ];
 
 const MAP_PORTALS = [
-  { id: "portal_map23", name: "Map 2 & 3 Portal", destWorldId: "map2", altWorldId: "map3", color: "#a855f7", x: 2210, y: 2040 }
+  { id: "portal_worlds", name: "World Portal", worldOneId: "map1", destWorldId: "map2", altWorldId: "map3", color: "#a855f7", x: 2210, y: 2040 }
 ];
 
 const WATER_POND = { x: 3110, y: 2735, rx: 320, ry: 220 };
@@ -1325,7 +1325,7 @@ function onArenaPointerUp(e) {
 
   for (const portal of MAP_PORTALS) {
     if (Math.hypot(portal.x - wx, portal.y - wy) < 56) {
-      portalChooseModal = { name: portal.name, worldA: portal.destWorldId, worldB: portal.altWorldId };
+      portalChooseModal = { name: portal.name, worldOne: portal.worldOneId || "map1", worldA: portal.destWorldId, worldB: portal.altWorldId };
       render(); return;
     }
   }
@@ -2242,6 +2242,7 @@ function renderCombat(m) {
               <span class="font-extrabold text-purple-200 text-sm">🌀 ${portalChooseModal.name}</span>
               <button onclick="portalChooseModal=null;render();" class="w-6 h-6 rounded-lg bg-rose-700 text-white font-extrabold text-xs">✕</button>
             </div>
+            <button onclick="warpToWorld('${portalChooseModal.worldOne || "map1"}')" class="w-full p-2.5 rounded-xl bg-emerald-950/80 border border-emerald-500/60 text-left font-extrabold text-emerald-200">🌿 Verdant Frontier (Map 1)</button>
             <button onclick="warpToWorld('${portalChooseModal.worldA}')" class="w-full p-2.5 rounded-xl bg-rose-950/80 border border-rose-500/60 text-left font-extrabold text-rose-200">🔥 Obsidian Caldera (Map 2)</button>
             <button onclick="warpToWorld('${portalChooseModal.worldB}')" class="w-full p-2.5 rounded-xl bg-sky-950/80 border border-sky-500/60 text-left font-extrabold text-sky-200">❄️ Frostbound Reach (Map 3)</button>
           </div>
