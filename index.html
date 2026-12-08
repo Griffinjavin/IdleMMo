@@ -6,10 +6,10 @@
   <title>PocketMMO — 2D Field Edition</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    html, body { height: 100%; margin: 0; padding: 0; background-color: #120e0c; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
+    html, body { height: 100%; margin: 0; padding: 0; background-color: #162214; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
     .mmo-card { background: linear-gradient(180deg, #231b17 0%, #171210 100%); border: 1px solid #4a372b; box-shadow: inset 0 1px 0 rgba(255,220,170,0.08); }
     .parchment-card { background: linear-gradient(180deg, #fbf3e2 0%, #efe1c4 100%); color: #1e293b; border: 2px solid #cfa152; box-shadow: 0 4px 14px rgba(0,0,0,0.45); }
-    .chat-box { background: linear-gradient(180deg, rgba(247,243,235,0.94) 0%, rgba(235,228,214,0.94) 100%); color: #1e293b; border: 2px solid #b48a4a; }
+    .chat-box { background: linear-gradient(180deg, rgba(247,243,235,0.95) 0%, rgba(235,228,214,0.95) 100%); color: #1e293b; border: 2px solid #b48a4a; }
     .atk-btn { background: linear-gradient(180deg, #3b5998 0%, #1e293b 50%, #0f172a 100%); border: 2px solid #d4af37; box-shadow: 0 0 18px rgba(212,175,55,0.25); }
     .mine-btn { background: linear-gradient(180deg, #475569 0%, #1e293b 100%); border: 2px solid #cbd5e1; box-shadow: 0 0 14px rgba(148,163,184,0.25); }
     .map-frame { background: linear-gradient(180deg, #f6ebd4 0%, #e7d4ae 100%); color: #1e293b; border: 3px solid #c99b4e; box-shadow: 0 12px 30px rgba(0,0,0,0.75); }
@@ -143,21 +143,22 @@ const ITEMS = {
 
 const VIEW_W = 412, VIEW_H = 740;
 const WORLD_W = 1560, WORLD_H = 1320;
-const CIRCLE_RADIUS = 122;
+// Tuned so ~3 mobs sit inside range at a normal spot while allowing extra overflow spawns across the map
+const CIRCLE_RADIUS = 104;
 
 const WORLDS = [
-  { id: "map1", name: "Ashen Frontier (Map 1)", tierRange: "Tiers 1–3", reqTotalLv: 1, townSpawn: { x: 780, y: 660, label: "Ashen Town" }, ground: "#3b1c12", lava: "#ea580c", bossAlert: "👑 [Cindrath the Ashen] prowls deep Tier 3!" },
-  { id: "map2", name: "Obsidian Caldera (Map 2)", tierRange: "Tiers 4–5", reqTotalLv: 35, townSpawn: { x: 780, y: 660, label: "Caldera Outpost" }, ground: "#26120f", lava: "#ef4444", bossAlert: "👑 [Magma Warden] guards the Caldera!" },
-  { id: "map3", name: "Frostbound Reach (Map 3)", tierRange: "Tiers 6+", reqTotalLv: 75, townSpawn: { x: 780, y: 660, label: "Rime Refuge" }, ground: "#172536", lava: "#38bdf8", bossAlert: "👑 [Glacier Sovereign] rules the Reach!" }
+  { id: "map1", name: "Ashen Frontier (Map 1)", tierRange: "Tiers 1–3", reqTotalLv: 1, townSpawn: { x: 780, y: 660, label: "Ashen Town" }, ground: "#5fa849", patch: "#74bd5b", path: "#c5a874", border: "#448233", bossAlert: "👑 [Cindrath the Ashen] prowls deep Tier 3!" },
+  { id: "map2", name: "Obsidian Caldera (Map 2)", tierRange: "Tiers 4–5", reqTotalLv: 35, townSpawn: { x: 780, y: 660, label: "Caldera Outpost" }, ground: "#2b1612", patch: "#3c1e18", path: "#78350f", border: "#ef4444", bossAlert: "👑 [Magma Warden] guards the Caldera!" },
+  { id: "map3", name: "Frostbound Reach (Map 3)", tierRange: "Tiers 6+", reqTotalLv: 75, townSpawn: { x: 780, y: 660, label: "Rime Refuge" }, ground: "#1c2d40", patch: "#273e57", path: "#64748b", border: "#38bdf8", bossAlert: "👑 [Glacier Sovereign] rules the Reach!" }
 ];
 
 const MAP_NODES = [
   { id: "town", worldId: "map1", isTown: true, name: "Ashen Town", lv: "Safe", x: 50, y: 50, tier: 0, hp: 1, maxHit: 0, xp: 0, gold: [0, 0], mobName: "Town Guard", mobLv: 100, mobIcon: "🛡️", sideMob: "Villager", sideLv: 1, sideIcon: "🧑‍🌾", drops: [] },
-  { id: "t1_camp", worldId: "map1", name: "T1 Combat Grounds", lv: "Tier 1", x: 34, y: 24, tier: 1, hp: 32, maxHit: 4, xp: 110, gold: [16, 34], mobName: "Blorch", mobLv: 12, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 10, sideIcon: "🔥", drops: [{ item: "food_t1", c: 3 }, { item: "bar_t1", c: 5 }, { item: "wep_t1", c: 22 }, { item: "rare_pet", c: 450 }] },
-  { id: "mine_quarry", worldId: "map1", name: "Mining Quarry", lv: "Ores T1–T5", x: 16, y: 78, tier: 1, hp: 38, maxHit: 5, xp: 125, gold: [18, 38], mobName: "Stone Imp", mobLv: 15, mobIcon: "🪨", sideMob: "Fizzik", sideLv: 12, sideIcon: "🔥", drops: [{ item: "ore_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
-  { id: "tree_grove", worldId: "map1", name: "Timber Grove", lv: "Trees T1–T5", x: 84, y: 22, tier: 1, hp: 38, maxHit: 5, xp: 125, gold: [18, 38], mobName: "Stone Imp", mobLv: 15, mobIcon: "🪨", sideMob: "Fizzik", sideLv: 12, sideIcon: "🔥", drops: [{ item: "log_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
-  { id: "t2_camp", worldId: "map1", name: "T2 Ember Ridge", lv: "Tier 2", x: 66, y: 24, tier: 2, hp: 82, maxHit: 10, xp: 260, gold: [45, 95], mobName: "Mutant Blorch", mobLv: 45, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 38, sideIcon: "🔥", drops: [{ item: "bar_t2", c: 4 }, { item: "food_t2", c: 3 }, { item: "wep_t2", c: 26 }] },
-  { id: "t3_camp", worldId: "map1", name: "T3 Cinder Sanctum", lv: "Tier 3", x: 50, y: 15, tier: 3, hp: 185, maxHit: 20, xp: 560, gold: [110, 230], mobName: "Elder Blorch", mobLv: 111, mobIcon: "🧡", sideMob: "Mutant Fizzik", sideLv: 103, sideIcon: "🔥", drops: [{ item: "bar_t3", c: 4 }, { item: "food_t3", c: 3 }, { item: "rare_blade", c: 65 }] }
+  { id: "t1_camp", worldId: "map1", name: "T1 Meadow Camp", lv: "Tier 1", x: 30, y: 34, tier: 1, hp: 32, maxHit: 4, xp: 110, gold: [16, 34], mobName: "Blorch", mobLv: 12, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 10, sideIcon: "🔥", drops: [{ item: "food_t1", c: 3 }, { item: "bar_t1", c: 5 }, { item: "wep_t1", c: 22 }, { item: "rare_pet", c: 450 }] },
+  { id: "mine_quarry", worldId: "map1", name: "Mining Quarry", lv: "Ores T1–T2", x: 16, y: 78, tier: 1, hp: 38, maxHit: 5, xp: 125, gold: [18, 38], mobName: "Stone Imp", mobLv: 15, mobIcon: "🪨", sideMob: "Fizzik", sideLv: 12, sideIcon: "🔥", drops: [{ item: "ore_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
+  { id: "tree_grove", worldId: "map1", name: "Timber Grove", lv: "Trees T1–T2", x: 84, y: 22, tier: 1, hp: 38, maxHit: 5, xp: 125, gold: [18, 38], mobName: "Stone Imp", mobLv: 15, mobIcon: "🪨", sideMob: "Fizzik", sideLv: 12, sideIcon: "🔥", drops: [{ item: "log_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
+  { id: "t2_camp", worldId: "map1", name: "T2 Highland Ridge", lv: "Tier 2", x: 70, y: 34, tier: 2, hp: 82, maxHit: 10, xp: 260, gold: [45, 95], mobName: "Mutant Blorch", mobLv: 45, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 38, sideIcon: "🔥", drops: [{ item: "bar_t2", c: 4 }, { item: "food_t2", c: 3 }, { item: "wep_t2", c: 26 }] },
+  { id: "t3_camp", worldId: "map1", name: "T3 Deep Outpost", lv: "Tier 3", x: 52, y: 14, tier: 3, hp: 185, maxHit: 20, xp: 560, gold: [110, 230], mobName: "Elder Blorch", mobLv: 111, mobIcon: "🧡", sideMob: "Mutant Fizzik", sideLv: 103, sideIcon: "🔥", drops: [{ item: "bar_t3", c: 4 }, { item: "food_t3", c: 3 }, { item: "rare_blade", c: 65 }] }
 ];
 
 const PROFESSIONS = {
@@ -213,27 +214,27 @@ const PROFESSIONS = {
   ]
 };
 
-// Dedicated Mining Quarry (bottom-left) & Timber Grove (top-right), separated from combat mobs
+// RuneScape-style separated tiers: T1-T2 in main quarry/grove, T3 further out, T4-T5 in deeper pockets
 const FIELD_NODES = [
-  // Mining Quarry (away from mobs)
-  { x: 220, y: 980, kind: "ore", tier: "T1", label: "T1 Rough Ore", color: "#94a3b8", accent: "#e2e8f0", prof: "mining", actionId: "m1a" },
-  { x: 335, y: 980, kind: "ore", tier: "T1", label: "T1 Tin Ore", color: "#cbd5e1", accent: "#f8fafc", prof: "mining", actionId: "m1b" },
-  { x: 220, y: 1095, kind: "ore", tier: "T2", label: "T2 Dense Ore", color: "#64748b", accent: "#cbd5e1", prof: "mining", actionId: "m2a" },
-  { x: 335, y: 1095, kind: "ore", tier: "T2", label: "T2 Iron Ore", color: "#78716c", accent: "#d6d3d1", prof: "mining", actionId: "m2b" },
-  { x: 450, y: 980, kind: "ore", tier: "T3", label: "T3 Cobalt Ore", color: "#2563eb", accent: "#93c5fd", prof: "mining", actionId: "m3a" },
-  { x: 450, y: 1095, kind: "ore", tier: "T3", label: "T3 Pyrite Ore", color: "#d97706", accent: "#fde68a", prof: "mining", actionId: "m3b" },
-  { x: 275, y: 1200, kind: "ore", tier: "T4", label: "T4 Magma Ore", color: "#ea580c", accent: "#fed7aa", prof: "mining", actionId: "m4a" },
-  { x: 405, y: 1200, kind: "ore", tier: "T5", label: "T5 Mithril Ore", color: "#0284c7", accent: "#bae6fd", prof: "mining", actionId: "m5a" },
+  // Mining Quarry — T1 & T2 veins in main quarry, T3 & T4-T5 spread further out
+  { x: 215, y: 970, kind: "ore", tier: "T1", label: "T1 Rough Ore", color: "#94a3b8", accent: "#f1f5f9", prof: "mining", actionId: "m1a" },
+  { x: 350, y: 1005, kind: "ore", tier: "T1", label: "T1 Tin Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b" },
+  { x: 235, y: 1125, kind: "ore", tier: "T2", label: "T2 Dense Ore", color: "#64748b", accent: "#cbd5e1", prof: "mining", actionId: "m2a" },
+  { x: 375, y: 1150, kind: "ore", tier: "T2", label: "T2 Iron Ore", color: "#78716c", accent: "#e7e5e4", prof: "mining", actionId: "m2b" },
+  { x: 540, y: 1040, kind: "ore", tier: "T3", label: "T3 Cobalt Ore", color: "#2563eb", accent: "#93c5fd", prof: "mining", actionId: "m3a" },
+  { x: 575, y: 1185, kind: "ore", tier: "T3", label: "T3 Pyrite Ore", color: "#d97706", accent: "#fde68a", prof: "mining", actionId: "m3b" },
+  { x: 145, y: 1235, kind: "ore", tier: "T4", label: "T4 Magma Ore", color: "#ea580c", accent: "#fed7aa", prof: "mining", actionId: "m4a" },
+  { x: 435, y: 1255, kind: "ore", tier: "T5", label: "T5 Mithril Ore", color: "#0284c7", accent: "#bae6fd", prof: "mining", actionId: "m5a" },
 
-  // Timber Grove (away from mobs & mining quarry)
-  { x: 1120, y: 220, kind: "tree", tier: "T1", label: "T1 Ash Tree", canopy: "#16a34a", highlight: "#86efac", prof: "woodcutting", actionId: "w1a" },
-  { x: 1255, y: 220, kind: "tree", tier: "T1", label: "T1 Willow Tree", canopy: "#22c55e", highlight: "#bbf7d0", prof: "woodcutting", actionId: "w1b" },
-  { x: 1120, y: 350, kind: "tree", tier: "T2", label: "T2 Birch Tree", canopy: "#15803d", highlight: "#4ade80", prof: "woodcutting", actionId: "w2a" },
-  { x: 1255, y: 350, kind: "tree", tier: "T2", label: "T2 Maple Tree", canopy: "#65a30d", highlight: "#d9f99d", prof: "woodcutting", actionId: "w2b" },
-  { x: 1385, y: 220, kind: "tree", tier: "T3", label: "T3 Ironwood", canopy: "#0d9488", highlight: "#99f6e4", prof: "woodcutting", actionId: "w3a" },
-  { x: 1385, y: 350, kind: "tree", tier: "T3", label: "T3 Cinder Oak", canopy: "#ca8a04", highlight: "#fef08a", prof: "woodcutting", actionId: "w3b" },
-  { x: 1190, y: 475, kind: "tree", tier: "T4", label: "T4 Obsidian Tree", canopy: "#4f46e5", highlight: "#c7d2fe", prof: "woodcutting", actionId: "w4a" },
-  { x: 1325, y: 475, kind: "tree", tier: "T5", label: "T5 Frostheart Tree", canopy: "#0284c7", highlight: "#bae6fd", prof: "woodcutting", actionId: "w5a" }
+  // Timber Grove — T1 & T2 trees in main grove, T3 & T4-T5 spread further out
+  { x: 1120, y: 215, kind: "tree", tier: "T1", label: "T1 Ash Tree", canopy: "#15803d", highlight: "#86efac", prof: "woodcutting", actionId: "w1a" },
+  { x: 1275, y: 235, kind: "tree", tier: "T1", label: "T1 Willow Tree", canopy: "#16a34a", highlight: "#bbf7d0", prof: "woodcutting", actionId: "w1b" },
+  { x: 1140, y: 365, kind: "tree", tier: "T2", label: "T2 Birch Tree", canopy: "#166534", highlight: "#4ade80", prof: "woodcutting", actionId: "w2a" },
+  { x: 1295, y: 390, kind: "tree", tier: "T2", label: "T2 Maple Tree", canopy: "#4d7c0f", highlight: "#d9f99d", prof: "woodcutting", actionId: "w2b" },
+  { x: 1435, y: 245, kind: "tree", tier: "T3", label: "T3 Ironwood", canopy: "#0f766e", highlight: "#99f6e4", prof: "woodcutting", actionId: "w3a" },
+  { x: 1445, y: 410, kind: "tree", tier: "T3", label: "T3 Cinder Oak", canopy: "#a16207", highlight: "#fef08a", prof: "woodcutting", actionId: "w3b" },
+  { x: 1160, y: 530, kind: "tree", tier: "T4", label: "T4 Obsidian Tree", canopy: "#4338ca", highlight: "#c7d2fe", prof: "woodcutting", actionId: "w4a" },
+  { x: 1365, y: 555, kind: "tree", tier: "T5", label: "T5 Frostheart Tree", canopy: "#0369a1", highlight: "#bae6fd", prof: "woodcutting", actionId: "w5a" }
 ];
 
 const MARKET_LISTINGS = [
@@ -282,7 +283,7 @@ const defState = () => ({
 function safeLoad() {
   const base = defState();
   try {
-    const raw = localStorage.getItem("pocket_field_v7");
+    const raw = localStorage.getItem("pocket_field_v8");
     if (!raw) return base;
     const p = JSON.parse(raw);
     if (!p || typeof p !== "object") return base;
@@ -317,8 +318,9 @@ let turnCount = 0;
 let mobHp = 32;
 let playerHp = 100;
 let pulseTimer = 0;
+let oreFloats = [];
 
-let px = 520, py = 320;
+let px = 480, py = 360;
 let camX = px - VIEW_W / 2, camY = py - VIEW_H / 2;
 let freeCam = false;
 
@@ -327,24 +329,29 @@ let walkGoal = null;
 let dragState = null;
 
 const friendlyEntities = [
-  { name: "Buddy", tag: "Ally", icon: "🤝", x: 760, y: 690 },
-  { name: "Jayna", tag: "Player", icon: "🛡️", x: 825, y: 640 }
+  { name: "Buddy", tag: "Ally", icon: "🤝", x: 755, y: 695 },
+  { name: "Jayna", tag: "Player", icon: "🛡️", x: 825, y: 635 }
 ];
 
-// Stationary mobs grouped cleanly in upper/middle combat grounds away from Quarry & Grove
+// Spaced out so a normal spot catches ~3 mobs in range, plus overflow spawns across the map for large crowds
 function makeStationaryMobs() {
   const list = [];
   const coords = [
-    [450, 260, true], [535, 235, true], [415, 345, true],
-    [620, 275, true], [695, 240, true], [510, 385, true],
-    [650, 385, true], [780, 195, true], [565, 165, true],
-    [365, 215, false], [475, 175, false], [600, 195, false],
-    [735, 330, false], [465, 445, false], [690, 445, false]
+    // Main Tier 1 cluster (~3 within range around 480, 360)
+    [455, 315, true], [545, 345, true], [430, 415, false],
+    // Spaced Tier 1 & Tier 2 pockets
+    [685, 290, true], [785, 355, true], [655, 425, false],
+    [945, 320, true], [1035, 415, false],
+    // Deep Tier 3 spawns
+    [760, 165, true], [875, 195, true], [645, 185, false],
+    // Extra overflow spawns for crowded 100-player lobbies
+    [355, 215, false], [565, 175, false], [925, 180, false],
+    [485, 535, false], [685, 535, false], [895, 515, false]
   ];
   coords.forEach(([x, y, main], idx) => {
     list.push({
       x, y, main,
-      hpRatio: idx === 0 ? 1 : (0.6 + ((idx * 17) % 35) / 100),
+      hpRatio: idx === 0 ? 1 : (0.65 + ((idx * 17) % 30) / 100),
       bars: main ? 5 : 3
     });
   });
@@ -373,6 +380,22 @@ function nearestOreInRange() {
   return best;
 }
 
+function startSkillAction(profKey, actionId, nodeLabel) {
+  const act = PROFESSIONS[profKey]?.find(a => a.id === actionId);
+  if (!act) return;
+  const curLv = lvFromXp(state.skills[profKey], MAX_SKILL_LV);
+  if (curLv < act.lv) {
+    banner(`Requires ${profKey[0].toUpperCase() + profKey.slice(1)} Lv.${act.lv} for ${nodeLabel || act.name}.`);
+    return;
+  }
+  state.prof = profKey;
+  state.task = { type: "skill", actionId: act.id };
+  tickMs = 0;
+  banner(`Started ${nodeLabel || act.name} (${act.tier}).`);
+  save();
+  render();
+}
+
 function toggleMineNearbyRock() {
   if (isInTown()) {
     banner("Head out to the Mining Quarry to mine rocks.");
@@ -383,24 +406,14 @@ function toggleMineNearbyRock() {
     banner("Move closer to an ore rock to mine.");
     return;
   }
-  const act = PROFESSIONS.mining.find(a => a.id === rock.actionId);
-  const curLv = lvFromXp(state.skills.mining, MAX_SKILL_LV);
-  if (!act) return;
-  if (curLv < act.lv) {
-    banner(`Requires Mining Lv.${act.lv} for ${rock.label}.`);
-    return;
-  }
-  if (state.task?.type === "skill" && state.task.actionId === act.id) {
+  if (state.task?.type === "skill" && state.task.actionId === rock.actionId) {
     state.task = null;
     banner(`Stopped mining ${rock.label}.`);
-  } else {
-    state.prof = "mining";
-    state.task = { type: "skill", actionId: act.id };
-    tickMs = 0;
-    banner(`⛏️ Mining ${rock.label} (${rock.tier}).`);
+    save();
+    render();
+    return;
   }
-  save();
-  render();
+  startSkillAction("mining", rock.actionId, rock.label);
 }
 
 function onArenaPointerDown(e) {
@@ -449,25 +462,21 @@ function onArenaPointerUp(e) {
   const wx = Math.max(40, Math.min(WORLD_W - 40, camX + (e.clientX - rect.left) * scaleX));
   const wy = Math.max(60, Math.min(WORLD_H - 60, camY + (e.clientY - rect.top) * scaleY));
 
-  const hitNode = FIELD_NODES.find(n => Math.hypot(n.x - wx, n.y - wy) < 38);
-  if (hitNode) {
-    const act = PROFESSIONS[hitNode.prof]?.find(a => a.id === hitNode.actionId);
-    const curLv = lvFromXp(state.skills[hitNode.prof], MAX_SKILL_LV);
-    if (act && curLv >= act.lv) {
-      state.prof = hitNode.prof;
-      state.task = { type: "skill", actionId: act.id };
-      tickMs = 0;
-      banner(`Started ${act.name} (${hitNode.tier}).`);
-      save();
-      render();
-      return;
-    } else if (act) {
-      banner(`Requires ${hitNode.prof} Lv.${act.lv} for ${hitNode.label}.`);
-      return;
+  let hitNode = null;
+  let bestNodeDist = 36;
+  FIELD_NODES.forEach(n => {
+    const d = Math.hypot(n.x - wx, n.y - wy);
+    if (d < bestNodeDist) {
+      bestNodeDist = d;
+      hitNode = n;
     }
+  });
+  if (hitNode) {
+    startSkillAction(hitNode.prof, hitNode.actionId, hitNode.label);
+    return;
   }
 
-  let bestIdx = -1, bestDist = 38;
+  let bestIdx = -1, bestDist = 34;
   mobs.forEach((m, i) => {
     const d = Math.hypot(m.x - wx, m.y - wy);
     if (d < bestDist) { bestDist = d; bestIdx = i; }
@@ -554,7 +563,7 @@ function stats() {
 }
 
 function mobsInCircle() {
-  return mobs.filter(m => Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 20);
+  return mobs.filter(m => Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 18);
 }
 
 function respawnAtSpawn() {
@@ -582,7 +591,7 @@ function banner(msg) {
 }
 
 function save() {
-  try { localStorage.setItem("pocket_field_v7", JSON.stringify(state)); } catch {}
+  try { localStorage.setItem("pocket_field_v8", JSON.stringify(state)); } catch {}
 }
 
 function pickStarter(style) {
@@ -614,39 +623,40 @@ function addLoot(id, q = 1) {
   }
 }
 
-function drawRockSprite(ctx, x, y, fn, inRange) {
+function addOreXpFloat(wx, wy, txt) {
+  oreFloats.push({ x: wx, y: wy, txt, life: 32 });
+}
+
+function drawRockSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.save();
   ctx.translate(x, y);
 
-  // Outer ground pad so rock stands out clearly against dark terrain
   ctx.beginPath();
-  ctx.ellipse(0, 6, 26, 18, 0, 0, Math.PI * 2);
-  ctx.fillStyle = inRange ? "rgba(250, 204, 21, 0.24)" : "rgba(15, 23, 42, 0.55)";
+  ctx.ellipse(0, 7, 28, 18, 0, 0, Math.PI * 2);
+  ctx.fillStyle = inRange ? "rgba(250, 204, 21, 0.28)" : (isDarkWorld ? "rgba(15, 23, 42, 0.55)" : "rgba(20, 45, 20, 0.24)");
   ctx.fill();
-  ctx.strokeStyle = inRange ? "#fde047" : "rgba(226, 232, 240, 0.45)";
-  ctx.lineWidth = inRange ? 2.2 : 1.5;
+  ctx.strokeStyle = inRange ? "#facc15" : (isDarkWorld ? "rgba(226, 232, 240, 0.45)" : "rgba(30, 41, 59, 0.35)");
+  ctx.lineWidth = inRange ? 2.4 : 1.5;
   ctx.stroke();
 
-  // Multi-faceted rock body
   ctx.beginPath();
-  ctx.moveTo(-18, 8);
-  ctx.lineTo(-14, -10);
-  ctx.lineTo(-2, -18);
-  ctx.lineTo(13, -12);
-  ctx.lineTo(19, 6);
-  ctx.lineTo(6, 12);
+  ctx.moveTo(-20, 9);
+  ctx.lineTo(-15, -11);
+  ctx.lineTo(-2, -20);
+  ctx.lineTo(15, -13);
+  ctx.lineTo(21, 7);
+  ctx.lineTo(6, 13);
   ctx.closePath();
   ctx.fillStyle = fn.color;
   ctx.fill();
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.2;
   ctx.strokeStyle = "#0f172a";
   ctx.stroke();
 
-  // Bright top/side facet highlight
   ctx.beginPath();
-  ctx.moveTo(-12, -8);
-  ctx.lineTo(-2, -16);
-  ctx.lineTo(6, -5);
+  ctx.moveTo(-13, -9);
+  ctx.lineTo(-2, -18);
+  ctx.lineTo(7, -6);
   ctx.lineTo(-7, 2);
   ctx.closePath();
   ctx.fillStyle = fn.accent;
@@ -655,39 +665,35 @@ function drawRockSprite(ctx, x, y, fn, inRange) {
   ctx.restore();
 }
 
-function drawTreeSprite(ctx, x, y, fn, inRange) {
+function drawTreeSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.save();
   ctx.translate(x, y);
 
-  // Ground shadow
   ctx.beginPath();
-  ctx.ellipse(0, 14, 26, 12, 0, 0, Math.PI * 2);
-  ctx.fillStyle = inRange ? "rgba(134, 239, 172, 0.25)" : "rgba(0, 0, 0, 0.45)";
+  ctx.ellipse(0, 15, 28, 12, 0, 0, Math.PI * 2);
+  ctx.fillStyle = inRange ? "rgba(134, 239, 172, 0.3)" : (isDarkWorld ? "rgba(0, 0, 0, 0.45)" : "rgba(20, 50, 20, 0.25)");
   ctx.fill();
 
-  // Sturdy trunk
   ctx.fillStyle = "#78350f";
-  ctx.fillRect(-5, 0, 10, 15);
+  ctx.fillRect(-5, 0, 10, 16);
   ctx.strokeStyle = "#451a03";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(-5, 0, 10, 15);
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(-5, 0, 10, 16);
 
-  // Lower & upper lush canopy layers
   ctx.beginPath();
-  ctx.arc(-9, -4, 15, 0, Math.PI * 2);
-  ctx.arc(9, -4, 15, 0, Math.PI * 2);
-  ctx.arc(0, -15, 17, 0, Math.PI * 2);
+  ctx.arc(-10, -4, 16, 0, Math.PI * 2);
+  ctx.arc(10, -4, 16, 0, Math.PI * 2);
+  ctx.arc(0, -16, 18, 0, Math.PI * 2);
   ctx.fillStyle = fn.canopy;
   ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = inRange ? "#bbf7d0" : "#052e16";
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = inRange ? "#fef08a" : "#052e16";
   ctx.stroke();
 
-  // Sunlit leaf highlight
   ctx.beginPath();
-  ctx.arc(-4, -17, 8, 0, Math.PI * 2);
+  ctx.arc(-5, -18, 9, 0, Math.PI * 2);
   ctx.fillStyle = fn.highlight;
-  ctx.globalAlpha = 0.65;
+  ctx.globalAlpha = 0.72;
   ctx.fill();
   ctx.globalAlpha = 1;
 
@@ -701,41 +707,62 @@ function drawArena() {
   const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
   const camp = MAP_NODES.find(c => c.id === state.campId) || MAP_NODES[1];
   const st = stats();
+  const isDarkWorld = world.id !== "map1";
   pulseTimer += 0.08;
   updateMovement();
 
+  // Base terrain (bright green grass on Map 1)
   ctx.fillStyle = world.ground;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  ctx.strokeStyle = world.lava;
-  ctx.lineWidth = 2;
-  ctx.globalAlpha = 0.2;
-  for (let i = 1; i <= 18; i++) {
-    const wy = i * 75 - camY;
+  // Soft grass/terrain patches
+  const patches = [
+    [260, 320, 140], [560, 260, 165], [890, 340, 150], [1180, 310, 170],
+    [320, 990, 165], [780, 660, 145], [1060, 890, 160], [520, 520, 130]
+  ];
+  patches.forEach(([gx, gy, gr]) => {
+    const sx = gx - camX, sy = gy - camY;
+    if (sx < -220 || sx > VIEW_W + 220 || sy < -220 || sy > VIEW_H + 220) return;
     ctx.beginPath();
-    ctx.moveTo(0, wy);
-    ctx.bezierCurveTo(VIEW_W * 0.35, wy - 20, VIEW_W * 0.65, wy + 20, VIEW_W, wy);
-    ctx.stroke();
-  }
+    ctx.ellipse(sx, sy, gr, gr * 0.72, 0, 0, Math.PI * 2);
+    ctx.fillStyle = world.patch;
+    ctx.globalAlpha = 0.55;
+    ctx.fill();
+  });
   ctx.globalAlpha = 1;
 
-  // Zone badges on map so Mining Quarry, Timber Grove, and Town are easy to spot
-  const zones = [
-    { x: 340, y: 920, w: 320, h: 340, bg: "rgba(148,163,184,0.08)", border: "rgba(203,213,225,0.28)", title: "⛏️ MINING QUARRY", color: "#e2e8f0" },
-    { x: 1255, y: 345, w: 340, h: 320, bg: "rgba(34,197,94,0.08)", border: "rgba(134,239,172,0.28)", title: "🌲 TIMBER GROVE", color: "#86efac" }
+  // Dirt/stone paths from town to quarry and grove
+  ctx.strokeStyle = world.path;
+  ctx.lineWidth = 14;
+  ctx.lineCap = "round";
+  ctx.globalAlpha = isDarkWorld ? 0.35 : 0.65;
+  ctx.beginPath();
+  ctx.moveTo(world.townSpawn.x - camX, world.townSpawn.y - camY);
+  ctx.lineTo(310 - camX, 1050 - camY);
+  ctx.moveTo(world.townSpawn.x - camX, world.townSpawn.y - camY);
+  ctx.lineTo(1230 - camX, 310 - camY);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Soft rounded zone pads for Mining Quarry & Timber Grove
+  const softZones = [
+    { x: 350, y: 1085, rx: 245, ry: 175, fill: isDarkWorld ? "rgba(148,163,184,0.09)" : "rgba(226,232,240,0.24)", stroke: isDarkWorld ? "rgba(203,213,225,0.28)" : "rgba(71,85,105,0.45)", label: "⛏️ Mining Quarry", labelCol: isDarkWorld ? "#e2e8f0" : "#1e293b" },
+    { x: 1275, y: 360, rx: 235, ry: 215, fill: isDarkWorld ? "rgba(34,197,94,0.09)" : "rgba(187,247,208,0.25)", stroke: isDarkWorld ? "rgba(134,239,172,0.28)" : "rgba(21,128,61,0.45)", label: "🌲 Timber Grove", labelCol: isDarkWorld ? "#86efac" : "#14532d" }
   ];
-  zones.forEach(z => {
-    const zx = z.x - camX - z.w / 2;
-    const zy = z.y - camY - z.h / 2;
-    ctx.fillStyle = z.bg;
-    ctx.fillRect(zx, zy, z.w, z.h);
-    ctx.strokeStyle = z.border;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(zx, zy, z.w, z.h);
+  softZones.forEach(z => {
+    const zx = z.x - camX, zy = z.y - camY;
+    if (zx < -300 || zx > VIEW_W + 300 || zy < -300 || zy > VIEW_H + 300) return;
+    ctx.beginPath();
+    ctx.ellipse(zx, zy, z.rx, z.ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = z.fill;
+    ctx.fill();
+    ctx.strokeStyle = z.stroke;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
     ctx.font = "bold 11px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = z.color;
-    ctx.fillText(z.title, z.x - camX, zy + 16);
+    ctx.fillStyle = z.labelCol;
+    ctx.fillText(z.label, zx, zy - z.ry + 18);
   });
 
   // Designated Town Spawn zone
@@ -743,30 +770,30 @@ function drawArena() {
   const ty = world.townSpawn.y - camY;
   ctx.beginPath();
   ctx.arc(tx, ty, 72, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
+  ctx.fillStyle = isDarkWorld ? "rgba(16, 185, 129, 0.16)" : "rgba(255, 255, 255, 0.35)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(110, 231, 183, 0.5)";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = isDarkWorld ? "rgba(110, 231, 183, 0.55)" : "#15803d";
+  ctx.lineWidth = 2.2;
   ctx.stroke();
   ctx.font = "bold 11px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillStyle = "#6ee7b7";
+  ctx.fillStyle = isDarkWorld ? "#6ee7b7" : "#052e16";
   ctx.fillText(`🏰 ${world.townSpawn.label} (Safe)`, tx, ty - 78);
 
   // Visible large ore rocks & trees
   FIELD_NODES.forEach(fn => {
     const nx = fn.x - camX;
     const ny = fn.y - camY;
-    if (nx < -70 || nx > VIEW_W + 70 || ny < -70 || ny > VIEW_H + 70) return;
+    if (nx < -75 || nx > VIEW_W + 75 || ny < -75 || ny > VIEW_H + 75) return;
 
     const inRange = Math.hypot(fn.x - px, fn.y - py) <= CIRCLE_RADIUS + 26;
-    if (fn.kind === "ore") drawRockSprite(ctx, nx, ny, fn, inRange);
-    else drawTreeSprite(ctx, nx, ny, fn, inRange);
+    if (fn.kind === "ore") drawRockSprite(ctx, nx, ny, fn, inRange, isDarkWorld);
+    else drawTreeSprite(ctx, nx, ny, fn, inRange, isDarkWorld);
 
     ctx.font = "bold 10px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = fn.kind === "ore" ? "#f8fafc" : "#bbf7d0";
-    ctx.fillText(fn.label, nx, ny - 28);
+    ctx.fillStyle = isDarkWorld ? (fn.kind === "ore" ? "#f8fafc" : "#bbf7d0") : "#0f172a";
+    ctx.fillText(fn.label, nx, ny - 29);
   });
 
   if (pendingTap) {
@@ -774,7 +801,7 @@ function drawArena() {
     const pwy = pendingTap.y - camY;
     ctx.beginPath();
     ctx.arc(pwx, pwy, 13, 0, Math.PI * 2);
-    ctx.strokeStyle = "#fde047";
+    ctx.strokeStyle = isDarkWorld ? "#fde047" : "#ca8a04";
     ctx.setLineDash([4, 3]);
     ctx.lineWidth = 1.6;
     ctx.stroke();
@@ -786,8 +813,8 @@ function drawArena() {
     const sy = walkGoal.y - camY;
     ctx.beginPath();
     ctx.arc(sx, sy, 9, 0, Math.PI * 2);
-    ctx.strokeStyle = "#4ade80";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = isDarkWorld ? "#4ade80" : "#15803d";
+    ctx.lineWidth = 2.2;
     ctx.stroke();
   }
 
@@ -796,10 +823,10 @@ function drawArena() {
 
   ctx.beginPath();
   ctx.arc(spx, spy, CIRCLE_RADIUS, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(253, 224, 71, 0.015)";
+  ctx.fillStyle = isDarkWorld ? "rgba(253, 224, 71, 0.02)" : "rgba(255, 255, 255, 0.08)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(253, 224, 71, 0.16)";
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = isDarkWorld ? "rgba(253, 224, 71, 0.22)" : "rgba(20, 83, 45, 0.36)";
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
   friendlyEntities.forEach(f => {
@@ -808,16 +835,16 @@ function drawArena() {
     if (fx < -50 || fx > VIEW_W + 50 || fy < -50 || fy > VIEW_H + 50) return;
     ctx.beginPath();
     ctx.arc(fx, fy, 15, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+    ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
     ctx.fill();
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+    ctx.strokeStyle = "#0284c7";
     ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.font = "15px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(f.icon, fx, fy + 5);
     ctx.font = "bold 9px sans-serif";
-    ctx.fillStyle = "#7dd3fc";
+    ctx.fillStyle = isDarkWorld ? "#7dd3fc" : "#0c4a6e";
     ctx.fillText(`${f.name}`, fx, fy - 20);
   });
 
@@ -826,15 +853,20 @@ function drawArena() {
     const my = m.y - camY;
     if (mx < -50 || mx > VIEW_W + 50 || my < -50 || my > VIEW_H + 50) return;
 
-    const inCircle = Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 20;
+    const inCircle = Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 18;
     const isLocked = idx === activeMobIdx;
     const ratio = isLocked ? Math.max(0, mobHp / Math.max(1, camp.hp)) : m.hpRatio;
+
+    ctx.beginPath();
+    ctx.ellipse(mx, my + 10, 16, 8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = isDarkWorld ? "rgba(0,0,0,0.4)" : "rgba(20,45,20,0.25)";
+    ctx.fill();
 
     if (isLocked || inCircle) {
       ctx.beginPath();
       ctx.arc(mx, my, 21, 0, Math.PI * 2);
-      ctx.strokeStyle = isLocked ? "rgba(249, 115, 22, 0.7)" : "rgba(250, 204, 21, 0.28)";
-      ctx.lineWidth = isLocked ? 1.6 : 1.1;
+      ctx.strokeStyle = isLocked ? "#ea580c" : (isDarkWorld ? "rgba(250, 204, 21, 0.35)" : "rgba(180, 83, 9, 0.45)");
+      ctx.lineWidth = isLocked ? 1.8 : 1.2;
       ctx.stroke();
     }
 
@@ -843,7 +875,7 @@ function drawArena() {
     ctx.fillText(m.main ? camp.mobIcon : camp.sideIcon, mx, my);
 
     ctx.font = "bold 9px sans-serif";
-    ctx.fillStyle = "#f8fafc";
+    ctx.fillStyle = isDarkWorld ? "#f8fafc" : "#0f172a";
     ctx.fillText(`${m.main ? camp.mobLv : camp.sideLv} ${m.main ? camp.mobName : camp.sideMob}`, mx, my - 20);
 
     const bw = m.main ? 44 : 34;
@@ -852,11 +884,17 @@ function drawArena() {
     ctx.fillStyle = "#ef4444";
     ctx.fillRect(mx - bw / 2 + 1, my + 9, (bw - 2) * ratio, 3);
     ctx.font = "bold 8px sans-serif";
-    ctx.fillStyle = "#fde047";
+    ctx.fillStyle = isDarkWorld ? "#fde047" : "#78350f";
     ctx.fillText(`x${m.bars}`, mx + bw / 2 + 8, my + 13);
   });
 
+  // Player token + live HP bar directly on field
   const pBob = Math.cos(pulseTimer * 1.4) * 2;
+  ctx.beginPath();
+  ctx.ellipse(spx, spy + 14 + pBob, 16, 7, 0, 0, Math.PI * 2);
+  ctx.fillStyle = isDarkWorld ? "rgba(0,0,0,0.4)" : "rgba(20,45,20,0.28)";
+  ctx.fill();
+
   ctx.beginPath();
   ctx.arc(spx, spy + pBob, 16, 0, Math.PI * 2);
   ctx.fillStyle = "#f59e0b";
@@ -870,7 +908,7 @@ function drawArena() {
   ctx.fillText(STYLES[state.style]?.icon || "⚔️", spx, spy + 5 + pBob);
 
   ctx.font = "bold 10px sans-serif";
-  ctx.fillStyle = "#fef08a";
+  ctx.fillStyle = isDarkWorld ? "#fef08a" : "#0f172a";
   ctx.fillText(`<${state.guild}> ${state.name}`, spx, spy - 24 + pBob);
 
   const hpW = 48, hpH = 6;
@@ -880,12 +918,25 @@ function drawArena() {
   ctx.fillStyle = hpPct > 0.35 ? "#22c55e" : "#ef4444";
   ctx.fillRect(spx - hpW / 2 + 1, spy + 21 + pBob, (hpW - 2) * hpPct, hpH - 2);
   ctx.font = "bold 8px sans-serif";
-  ctx.fillStyle = "#f8fafc";
+  ctx.fillStyle = isDarkWorld ? "#f8fafc" : "#0f172a";
   ctx.fillText(`HP ${playerHp}/${st.maxHp}`, spx, spy + 35 + pBob);
+
+  // Floating +XP popup only on ore gain
+  for (let i = oreFloats.length - 1; i >= 0; i--) {
+    const f = oreFloats[i];
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = isDarkWorld ? "#fde047" : "#14532d";
+    ctx.fillText(f.txt, f.x - camX, f.y - camY);
+    f.y -= 0.7;
+    f.life--;
+    if (f.life <= 0) oreFloats.splice(i, 1);
+  }
 }
 
 function stepTick() {
   const mult = document.visibilityState === "visible" ? 1.15 : 1.0;
+  let inventoryOrSkillChanged = false;
 
   if (state.task?.type === "combat" && !isInTown()) {
     const camp = MAP_NODES.find(c => c.id === state.campId) || MAP_NODES[1];
@@ -940,6 +991,7 @@ function stepTick() {
         }
         mobHp = Math.max(10, camp.hp);
         targets.forEach(tMob => { tMob.hpRatio = 1; });
+        inventoryOrSkillChanged = true;
       } else {
         const mDmg = Math.max(1, Math.floor(Math.random() * camp.maxHit) + 1 - Math.floor(st.def * 0.15));
         playerHp = Math.max(0, playerHp - mDmg);
@@ -954,6 +1006,7 @@ function stepTick() {
           state.bank[chosenFood]--;
           const heal = ITEMS[chosenFood]?.heal || 14;
           playerHp = Math.min(st.maxHp, playerHp + heal);
+          inventoryOrSkillChanged = true;
         }
       }
     }
@@ -967,18 +1020,33 @@ function stepTick() {
         if (act.req) for (const [k, v] of Object.entries(act.req)) if ((state.bank[k] || 0) < v) ok = false;
         if (ok) {
           if (act.req) for (const [k, v] of Object.entries(act.req)) state.bank[k] -= v;
-          state.skills[state.prof] = (state.skills[state.prof] || 0) + Math.round(act.xp * mult);
+          const gainedXp = Math.round(act.xp * mult);
+          state.skills[state.prof] = (state.skills[state.prof] || 0) + gainedXp;
           addLoot(act.out, act.q);
           if (act.rare && Math.random() < 1 / act.rare.c) addLoot(act.rare.id, 1);
+
+          // Pop up XP each ore gain
+          if (state.prof === "mining" || (act.out && act.out.startsWith("ore_"))) {
+            const rock = nearestOreInRange();
+            const fx = rock ? rock.x : px;
+            const fy = rock ? rock.y - 38 : py - 38;
+            addOreXpFloat(fx, fy, `+${gainedXp} Mining XP`);
+          }
+          inventoryOrSkillChanged = true;
         } else {
           state.task = null;
           banner("Out of materials — stopped skill.");
+          inventoryOrSkillChanged = true;
         }
       }
     }
   }
 
-  if (tab === "combat") drawArena();
+  if (tab === "combat") {
+    drawArena();
+  } else if (inventoryOrSkillChanged && (tab === "bag" || tab === "skills")) {
+    render();
+  }
   renderXpPopup();
 }
 
@@ -1048,12 +1116,12 @@ function travelToTownSpawn() {
 function travelToGatheringSpot(kind) {
   if (kind === "mining") {
     px = 285;
-    py = 1035;
+    py = 1050;
     state.campId = "mine_quarry";
     banner("⛏️ Heading to the Mining Quarry.");
   } else {
-    px = 1200;
-    py = 285;
+    px = 1210;
+    py = 295;
     state.campId = "tree_grove";
     banner("🌲 Heading to the Timber Grove.");
   }
@@ -1090,8 +1158,8 @@ function travelToWorldMap(worldId) {
   }
   state.worldId = w.id;
   state.campId = worldId === "map1" ? "t1_camp" : "town";
-  px = w.townSpawn.x - 90;
-  py = w.townSpawn.y - 40;
+  px = worldId === "map1" ? 480 : w.townSpawn.x;
+  py = worldId === "map1" ? 360 : w.townSpawn.y;
   freeCam = false;
   walkGoal = null;
   pendingTap = null;
@@ -1131,11 +1199,11 @@ function render() {
             class="w-full h-full block"></canvas>
 
           <div class="absolute top-2 inset-x-2 flex items-center justify-between gap-1 text-[10px] font-bold pointer-events-none z-10">
-            <div class="flex items-center gap-1.5 bg-black/65 px-2 py-1 rounded-lg border border-amber-500/40 pointer-events-auto">
+            <div class="flex items-center gap-1.5 bg-black/70 px-2 py-1 rounded-lg border border-amber-500/40 pointer-events-auto">
               <span class="text-amber-400 font-extrabold">POCKET 2D</span>
               <button onclick="state.homeOverlay = state.homeOverlay==='hub'?'none':'hub';render()" class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40">Hub</button>
             </div>
-            <div class="flex items-center gap-1.5 bg-black/65 px-2 py-1 rounded-lg border border-amber-500/40 pointer-events-auto">
+            <div class="flex items-center gap-1.5 bg-black/70 px-2 py-1 rounded-lg border border-amber-500/40 pointer-events-auto">
               <button onclick="toggleXpPopup()" class="text-amber-300">XP</button>
               <span class="text-amber-300">🪙 ${(state.gold || 0).toLocaleString()}</span>
               <span class="text-sky-300">Lv ${totalLv()}</span>
@@ -1153,7 +1221,7 @@ function render() {
             </div>
           </div>
 
-          <button onclick="lockNearestMob()" title="Target Nearest Mob" class="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-950/80 border border-amber-400/70 text-amber-200 font-bold text-base flex items-center justify-center shadow z-10">
+          <button onclick="lockNearestMob()" title="Target Nearest Mob" class="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-950/85 border border-amber-400/70 text-amber-200 font-bold text-base flex items-center justify-center shadow z-10">
             ◎
           </button>
 
@@ -1189,7 +1257,7 @@ function render() {
               <span class="relative z-10 text-white drop-shadow">${world.name} • Kills: ${state.totalKills} • HP ${playerHp}/${st.maxHp}</span>
             </div>
 
-            <div class="bg-black/75 backdrop-blur rounded-xl p-1 flex items-center justify-between gap-1 text-[10px] border border-amber-700/40">
+            <div class="bg-black/80 backdrop-blur rounded-xl p-1 flex items-center justify-between gap-1 text-[10px] border border-amber-700/40">
               <div class="flex gap-1">
                 ${Object.keys(STYLES).map(k => `<button onclick="state.style='${k}';save();render()" class="px-1.5 py-0.5 rounded-lg font-bold ${state.style===k?'bg-amber-500 text-slate-950':'bg-slate-900 text-slate-300'}">${STYLES[k].icon}${STYLES[k].name}</button>`).join("")}
               </div>
@@ -1207,11 +1275,11 @@ function render() {
                   <span class="font-extrabold text-sm text-amber-950">${world.name} (${world.tierRange})</span>
                   <button onclick="state.homeOverlay='none';render()" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
                 </div>
-                <div class="relative h-60 rounded-xl overflow-hidden border-2 border-amber-700/70" style="background:linear-gradient(90deg,${world.lava} 0%,#ea580c 7%,${world.ground} 7%,#1c0e09 100%)">
+                <div class="relative h-60 rounded-xl overflow-hidden border-2 border-amber-700/70" style="background:radial-gradient(circle at 50% 50%,${world.patch} 0%,${world.ground} 100%)">
                   ${MAP_NODES.filter(n => n.worldId === world.id).map(n => `
                     <button onclick="travelToZoneNode('${n.id}')" style="left:${n.x}%;top:${n.y}%" class="absolute -translate-x-1/2 -translate-y-1/2 text-center leading-tight">
-                      <span class="block text-[9px] font-extrabold px-1.5 py-0.5 rounded ${state.campId===n.id?'bg-amber-400 text-slate-950':n.isTown?'bg-emerald-900/90 text-emerald-200 border border-emerald-400/50':'text-amber-100 drop-shadow'}">${n.name}</span>
-                      <span class="block text-[8px] font-bold text-amber-300">${n.lv}</span>
+                      <span class="block text-[9px] font-extrabold px-1.5 py-0.5 rounded ${state.campId===n.id?'bg-amber-400 text-slate-950':n.isTown?'bg-emerald-900/90 text-emerald-200 border border-emerald-400/50':'bg-black/45 text-amber-100'}">${n.name}</span>
+                      <span class="block text-[8px] font-bold text-amber-300 drop-shadow">${n.lv}</span>
                     </button>
                   `).join("")}
                 </div>
@@ -1281,7 +1349,7 @@ function render() {
                 <div class="grid grid-cols-3 gap-1.5 text-center text-[10px] font-bold text-slate-800 pt-1">
                   <div class="p-1.5 rounded-lg bg-white/70">🏆 Ranks</div>
                   <button onclick="state.homeOverlay='none';setTab('pet')" class="p-1.5 rounded-lg bg-white/70">🐾 Log</button>
-                  <button onclick="if(confirm('Reset save?')){localStorage.removeItem('pocket_field_v7');location.reload();}" class="p-1.5 rounded-lg bg-white/70">⚙️ Reset</button>
+                  <button onclick="if(confirm('Reset save?')){localStorage.removeItem('pocket_field_v8');location.reload();}" class="p-1.5 rounded-lg bg-white/70">⚙️ Reset</button>
                 </div>
               </div>
             </div>` : ""}
@@ -1293,19 +1361,19 @@ function render() {
     else if (tab === "bag") {
       const bankEntries = Object.entries(state.bank).filter(([id, q]) => q > 0 && ITEMS[id]);
       main.innerHTML = `
-        <div class="p-2.5 space-y-2.5 max-w-md mx-auto">
-          <div class="parchment-card rounded-2xl p-3 space-y-2.5">
+        <div class="p-2.5 space-y-3 max-w-md mx-auto">
+          <div class="parchment-card rounded-2xl p-3.5 space-y-3">
             <div class="flex justify-between items-center">
               <span class="font-extrabold text-sm text-amber-950">Equipment</span>
               <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
             </div>
-            <div class="grid grid-cols-4 gap-1.5 text-center">
+            <div class="grid grid-cols-2 gap-2 text-center">
               ${GEAR_SLOTS.map(slot => {
                 const g = state.gearBag.find(x => x.uid === state.equipped[slot]);
                 const b = g ? ITEMS[g.baseId] : null;
-                return `<div class="p-2 rounded-xl bg-amber-950/10 border border-amber-800/30">
-                  <div class="text-base">${b ? b.icon : "▫️"}</div>
-                  <div class="text-[9px] font-extrabold text-slate-800 truncate">${b ? `${b.name}${g.plus ? ` +${g.plus}` : ""}` : slot}</div>
+                return `<div class="p-3 rounded-xl bg-amber-950/10 border border-amber-800/30">
+                  <div class="text-xl">${b ? b.icon : "▫️"}</div>
+                  <div class="text-[11px] font-extrabold text-slate-800 mt-1 truncate">${b ? `${b.name}${g.plus ? ` +${g.plus}` : ""}` : slot}</div>
                 </div>`;
               }).join("")}
             </div>
@@ -1315,38 +1383,40 @@ function render() {
             </div>
           </div>
 
-          <div class="parchment-card rounded-2xl p-3 space-y-2">
+          <div class="parchment-card rounded-2xl p-3.5 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="font-extrabold text-sm text-amber-950">Bag (${bankEntries.length + state.gearBag.length}/50)</span>
-              <div class="flex gap-1 text-[10px] font-bold">
-                <button onclick="state.bagTab='gear';render()" class="px-2 py-1 rounded-lg ${state.bagTab==='gear'?'bg-amber-600 text-white':'bg-white/70 text-slate-800'}">Gear (${state.gearBag.length})</button>
-                <button onclick="state.bagTab='bank';render()" class="px-2 py-1 rounded-lg ${state.bagTab==='bank'?'bg-amber-600 text-white':'bg-white/70 text-slate-800'}">Items (${bankEntries.length})</button>
+              <div class="flex gap-1 text-[11px] font-bold">
+                <button onclick="state.bagTab='gear';render()" class="px-2.5 py-1.5 rounded-lg ${state.bagTab==='gear'?'bg-amber-600 text-white':'bg-white/75 text-slate-800'}">Gear (${state.gearBag.length})</button>
+                <button onclick="state.bagTab='bank';render()" class="px-2.5 py-1.5 rounded-lg ${state.bagTab==='bank'?'bg-amber-600 text-white':'bg-white/75 text-slate-800'}">Items (${bankEntries.length})</button>
               </div>
             </div>
 
             ${state.bagTab === "gear" ? `
-              <div class="space-y-1.5">
-                ${state.gearBag.length === 0 ? `<div class="p-3 rounded-xl bg-white/60 text-xs text-slate-700">No gear in bag yet. Farm camps or forge in Skill Tab.</div>` : state.gearBag.map(g => {
+              <div class="space-y-2">
+                ${state.gearBag.length === 0 ? `<div class="p-4 rounded-xl bg-white/65 text-xs text-slate-700">No gear in bag yet. Farm camps or forge in Skill Tab.</div>` : state.gearBag.map(g => {
                   const b = ITEMS[g.baseId];
                   const eq = state.equipped[b.cat] === g.uid;
                   const r = RARITIES.find(x => x.id === g.rarity) || RARITIES[0];
-                  return `<div class="p-2 rounded-xl bg-white/80 border border-amber-800/20 flex justify-between items-center text-xs text-slate-900">
-                    <div><b class="${r.color}">${b.icon} ${b.name}${g.plus ? ` +${g.plus}` : ""}</b> <span class="text-[10px] text-slate-600">[${b.cat}]</span></div>
-                    <div class="flex gap-1">
-                      <button onclick="state.equipped['${b.cat}']=${eq ? 'null' : `'${g.uid}'`};save();render()" class="px-2 py-1 rounded bg-sky-600 text-white font-bold text-[10px]">${eq ? "Unequip" : "Equip"}</button>
-                      ${!b.starter ? `<button onclick="if(state.gold>=60&&(state.bank['${b.bar||'bar_t1'}']||0)>=1){state.gold-=60;state.bank['${b.bar||'bar_t1'}']--;g.plus=(g.plus||0)+1;save();render();}else banner('Need 60g + 1 Bar');" class="px-2 py-1 rounded bg-amber-600 text-white font-bold text-[10px]">+1</button>` : ""}
+                  return `<div class="p-3 rounded-xl bg-white/85 border border-amber-800/25 flex justify-between items-center text-xs text-slate-900">
+                    <div><div class="font-extrabold text-sm ${r.color}">${b.icon} ${b.name}${g.plus ? ` +${g.plus}` : ""}</div><div class="text-[11px] text-slate-600">Slot: ${b.cat} • ${r.id}</div></div>
+                    <div class="flex gap-1.5">
+                      <button onclick="state.equipped['${b.cat}']=${eq ? 'null' : `'${g.uid}'`};save();render()" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold text-[11px]">${eq ? "Unequip" : "Equip"}</button>
+                      ${!b.starter ? `<button onclick="if(state.gold>=60&&(state.bank['${b.bar||'bar_t1'}']||0)>=1){state.gold-=60;state.bank['${b.bar||'bar_t1'}']--;g.plus=(g.plus||0)+1;save();render();}else banner('Need 60g + 1 Bar');" class="px-2.5 py-1.5 rounded-lg bg-amber-600 text-white font-bold text-[11px]">+1</button>` : ""}
                     </div>
                   </div>`;
                 }).join("")}
               </div>
             ` : `
-              <div class="grid grid-cols-3 gap-1.5">
-                ${bankEntries.length === 0 ? `<div class="col-span-3 p-3 rounded-xl bg-white/60 text-xs text-slate-700">Bag is empty.</div>` : bankEntries.map(([id, q]) => `
-                  <div class="p-2 rounded-xl bg-white/85 border border-amber-800/20 text-center text-slate-900">
-                    <div class="text-lg">${ITEMS[id].icon}</div>
-                    <div class="text-[10px] font-extrabold truncate">${ITEMS[id].name}</div>
-                    <div class="text-[10px] font-bold text-amber-900">x${q}${ITEMS[id].heal ? ` (+${ITEMS[id].heal} HP)` : ""}</div>
-                    ${ITEMS[id].val > 0 ? `<button onclick="state.gold+=state.bank['${id}']*${ITEMS[id].val};state.bank['${id}']=0;save();render()" class="mt-1 w-full py-0.5 rounded bg-amber-600 text-white font-bold text-[9px]">Sell ${q * ITEMS[id].val}g</button>` : ""}
+              <div class="grid grid-cols-2 gap-2">
+                ${bankEntries.length === 0 ? `<div class="col-span-2 p-4 rounded-xl bg-white/65 text-xs text-slate-700">Bag is empty.</div>` : bankEntries.map(([id, q]) => `
+                  <div class="p-3 rounded-xl bg-white/90 border border-amber-800/25 text-center text-slate-900 flex flex-col justify-between">
+                    <div>
+                      <div class="text-2xl">${ITEMS[id].icon}</div>
+                      <div class="text-xs font-extrabold mt-1">${ITEMS[id].name}</div>
+                      <div class="text-[11px] font-bold text-amber-900 mt-0.5">x${q}${ITEMS[id].heal ? ` (+${ITEMS[id].heal} HP)` : ""}</div>
+                    </div>
+                    ${ITEMS[id].val > 0 ? `<button onclick="state.gold+=state.bank['${id}']*${ITEMS[id].val};state.bank['${id}']=0;save();render()" class="mt-2 w-full py-1.5 rounded-lg bg-amber-600 text-white font-bold text-[11px]">Sell ${q * ITEMS[id].val}g</button>` : ""}
                   </div>
                 `).join("")}
               </div>
@@ -1384,13 +1454,27 @@ function render() {
 
     else if (tab === "skills") {
       const keys = Object.keys(PROFESSIONS);
-      const lv = lvFromXp(state.skills[state.prof], MAX_SKILL_LV);
+      const xpVal = state.skills[state.prof] || 0;
+      const lv = lvFromXp(xpVal, MAX_SKILL_LV);
+      const curFloor = XP_CURVE[lv] || 0;
+      const nextFloor = lv < MAX_SKILL_LV ? XP_CURVE[lv + 1] : xpVal + 1;
+      const lvPct = Math.min(100, Math.max(0, ((xpVal - curFloor) / Math.max(1, nextFloor - curFloor)) * 100));
       const activeSkill = state.task?.type === "skill" ? Object.values(PROFESSIONS).flat().find(a => a.id === state.task.actionId) : null;
       main.innerHTML = `
         <div class="p-2.5 space-y-2.5 max-w-md mx-auto">
           <div class="parchment-card rounded-2xl p-2.5 flex justify-between items-center">
             <span class="font-extrabold text-sm text-amber-950">⛏️ Skill Tab</span>
             <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
+          </div>
+
+          <div class="parchment-card rounded-2xl p-3 space-y-1.5">
+            <div class="flex justify-between text-xs font-extrabold text-amber-950">
+              <span class="capitalize">${state.prof} Lv.${lv}</span>
+              <span>${xpVal.toLocaleString()} / ${nextFloor.toLocaleString()} XP (${lvPct.toFixed(0)}%)</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-amber-950/15 overflow-hidden">
+              <div class="h-full bg-amber-500" style="width:${lvPct}%"></div>
+            </div>
           </div>
 
           ${activeSkill ? `
@@ -1412,7 +1496,7 @@ function render() {
 
           <div class="parchment-card rounded-2xl p-3 space-y-2">
             <div class="flex justify-between items-center text-xs font-extrabold text-amber-950">
-              <span class="capitalize">${state.prof} Lv ${lv}</span>
+              <span class="capitalize">${state.prof} Lv ${lv} • ${xpVal.toLocaleString()} XP</span>
               <span>🪙 ${(state.gold || 0).toLocaleString()}</span>
             </div>
             ${PROFESSIONS[state.prof].map(a => {
@@ -1473,7 +1557,7 @@ function render() {
     main.innerHTML = `<div class="mmo-card m-3 rounded-xl p-3 space-y-2 border-rose-500/60 text-xs">
       <div class="font-bold text-rose-400">Display Recovery</div>
       <div class="text-slate-300">${err?.message || err}</div>
-      <button onclick="localStorage.removeItem('pocket_field_v7');location.reload();" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold">Reset Save & Reload</button>
+      <button onclick="localStorage.removeItem('pocket_field_v8');location.reload();" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold">Reset Save & Reload</button>
     </div>`;
   }
 }
