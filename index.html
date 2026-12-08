@@ -15,7 +15,6 @@
 </head>
 <body class="pb-20 select-none">
 
-  <!-- TOP MINI HUD STRIP -->
   <header class="sticky top-0 z-30 bg-[#140f0d]/95 backdrop-blur border-b border-amber-900/40 px-3 py-1.5 flex items-center justify-between text-xs">
     <div class="flex items-center gap-2 min-w-0">
       <span class="font-extrabold text-amber-400 tracking-wide">POCKET 2D</span>
@@ -29,16 +28,10 @@
     </div>
   </header>
 
-  <!-- BANNER -->
   <div id="banner" class="hidden mx-3 mt-2 p-2 rounded-xl bg-amber-950/95 border border-amber-400 text-amber-100 text-xs font-bold"></div>
-
-  <!-- MAIN VIEW -->
   <main id="main-view" class="p-2.5 space-y-2.5 max-w-md mx-auto"></main>
-
-  <!-- CORNER XP POPUP -->
   <div id="xp-popup" class="hidden fixed bottom-16 right-2.5 z-40 max-w-[215px] w-full"></div>
 
-  <!-- STARTER CLASS MODAL -->
   <div id="starter-modal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
     <div class="mmo-card rounded-2xl p-4 max-w-sm w-full space-y-3 border-amber-400/60">
       <div class="text-center">
@@ -52,7 +45,6 @@
     </div>
   </div>
 
-  <!-- BOTTOM 5-BUTTON POCKETMMO DOCK -->
   <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#1a1310] border-t-2 border-amber-700/50 grid grid-cols-5 text-[11px] font-bold">
     <button onclick="setTab('combat')" id="nav-combat" class="py-2 flex flex-col items-center text-amber-400">
       <span class="text-lg leading-none">🛡️</span><span class="mt-0.5">Home</span>
@@ -77,7 +69,8 @@ const MAX_COMBAT_LV = 250;
 const XP_CURVE = [0, 0];
 for (let l = 2; l <= MAX_COMBAT_LV; l++) XP_CURVE.push(Math.floor(45 * Math.pow(l - 1, 1.78)));
 function lvFromXp(xp, cap = MAX_COMBAT_LV) {
-  for (let l = cap; l >= 1; l--) if ((xp || 0) >= XP_CURVE[l]) return l;
+  const safe = typeof xp === "number" && !Number.isNaN(xp) ? xp : 0;
+  for (let l = cap; l >= 1; l--) if (safe >= XP_CURVE[l]) return l;
   return 1;
 }
 
@@ -89,10 +82,10 @@ const STYLES = {
 
 const GEAR_SLOTS = ["Helm", "Body", "Legs", "Weapon", "Offhand", "Cape", "Accessory"];
 const RARITIES = [
-  { id: "Common", color: "text-slate-300", mult: 1.0, weight: 58 },
-  { id: "Uncommon", color: "text-emerald-400", mult: 1.25, weight: 27 },
-  { id: "Rare", color: "text-sky-400", mult: 1.55, weight: 11 },
-  { id: "Epic", color: "text-purple-400", mult: 1.95, weight: 4 }
+  { id: "Common", color: "text-slate-300", mult: 1.0 },
+  { id: "Uncommon", color: "text-emerald-400", mult: 1.25 },
+  { id: "Rare", color: "text-sky-400", mult: 1.55 },
+  { id: "Epic", color: "text-purple-400", mult: 1.95 }
 ];
 
 const ITEMS = {
@@ -110,19 +103,16 @@ const ITEMS = {
   food_t1: { name: "Cooked Minnow", icon: "🍖", cat: "Food", heal: 10, val: 10 },
   food_t2: { name: "Cooked Trout", icon: "🍖", cat: "Food", heal: 24, val: 25 },
   food_t3: { name: "Cooked Tuna", icon: "🍖", cat: "Food", heal: 45, val: 60 },
-  arrow_t1: { name: "T1 Bronze Arrows", icon: "➶", cat: "Resource", bonus: 5, val: 12 },
-  rune_t1: { name: "T1 Ember Runes", icon: "🔥", cat: "Resource", bonus: 6, val: 14 },
+  arrow_t1: { name: "T1 Bronze Arrows", icon: "➶", cat: "Resource", val: 12 },
+  rune_t1: { name: "T1 Ember Runes", icon: "🔥", cat: "Resource", val: 14 },
   pot_auto: { name: "Auto Tincture", icon: "🧪", cat: "Potion", autoPct: 20, val: 22 },
   pot_skill: { name: "Skill Tincture", icon: "⚗️", cat: "Potion", skillPct: 25, val: 35 },
-  tool_pick_t1: { name: "T1 Bronze Pickaxe", icon: "⛏️", cat: "Tool", skill: "mining", spd: 12, yld: 10, val: 50 },
-  tool_axe_t1: { name: "T1 Bronze Hatchet", icon: "🪓", cat: "Tool", skill: "woodcutting", spd: 12, yld: 10, val: 50 },
+  tool_pick_t1: { name: "T1 Bronze Pickaxe", icon: "⛏️", cat: "Tool", val: 50 },
+  tool_axe_t1: { name: "T1 Bronze Hatchet", icon: "🪓", cat: "Tool", val: 50 },
   wep_t1: { name: "T1 Bronze Blade", icon: "🗡️", cat: "Weapon", tier: 1, set: "Bronze", bar: "bar_t1", atk: 7, str: 7, val: 55 },
   body_t1: { name: "T1 Bronze Chainbody", icon: "👕", cat: "Body", tier: 1, set: "Bronze", bar: "bar_t1", def: 8, str: 4, val: 60 },
-  helm_t1: { name: "T1 Bronze Helm", icon: "🪖", cat: "Helm", tier: 1, set: "Bronze", bar: "bar_t1", def: 5, str: 3, val: 45 },
-  legs_t1: { name: "T1 Bronze Greaves", icon: "👖", cat: "Legs", tier: 1, set: "Bronze", bar: "bar_t1", def: 6, str: 3, val: 50 },
   wep_t2: { name: "T2 Steel Saber", icon: "⚔️", cat: "Weapon", tier: 2, set: "Steel", bar: "bar_t2", atk: 18, str: 18, val: 160 },
   body_t2: { name: "T2 Steel Platebody", icon: "👕", cat: "Body", tier: 2, set: "Steel", bar: "bar_t2", def: 22, str: 12, val: 180 },
-  slayer_helm: { name: "Slayer Focus Helm", icon: "🪖", cat: "Helm", tier: 3, set: "Slayer", bar: "bar_t2", slayerPct: 18, def: 24, str: 16, val: 950 },
   rare_blade: { name: "T5 Voidfang Blade", icon: "🗡️", cat: "Weapon", tier: 5, set: "Void", bar: "bar_t3", atk: 85, str: 90, rare: true, val: 8500 },
   rare_pet: { name: "Cinder Blorch Pet", icon: "🧡", cat: "Pet", rare: true, val: 0 },
   rare_relic: { name: "Ancient Cinder Core", icon: "🔥", cat: "Relic", rare: true, val: 1600 }
@@ -146,7 +136,7 @@ const CAMPS = [
 const PROFESSIONS = {
   woodcutting: [
     { id: "w1", name: "Chop Ash Logs", lv: 1, xp: 70, ms: 2300, out: "log_t1", q: 1, rare: { id: "rare_relic", c: 200 } },
-    { id: "w2", name: "Chop Birch Logs", lv: 15, xp: 170, ms: 3400, out: "log_t2", q: 1, rare: { id: "rare_relic", c: 160 } },
+    { id: "w2", name: "Chop Birch Logs", lv: 15, xp: 170, ms: 3400, out: "log_t2", q: 1 },
     { id: "w3", name: "Chop Ironwood Logs", lv: 35, xp: 400, ms: 4800, out: "log_t3", q: 1 }
   ],
   mining: [
@@ -200,7 +190,7 @@ const defState = () => ({
   potId: "None",
   showXp: true,
   bagTab: "gear",
-  homeOverlay: "none", // none | map | quest
+  homeOverlay: "none",
   skills: { woodcutting: 0, mining: 0, smithing: 0, fishing: 0, cooking: 0, alchemy: 0, slayer: 0, hp: XP_CURVE[10], atk: 0, def: 0, range: 0, mage: 0 },
   bank: { food_t1: 15, arrow_t1: 30, rune_t1: 30 },
   gearBag: [],
@@ -216,7 +206,38 @@ const defState = () => ({
   task: { type: "combat", campId: "c1" }
 });
 
-let state = JSON.parse(localStorage.getItem("pocket_field_v1") || "null") || defState();
+function safeLoad() {
+  const base = defState();
+  try {
+    const raw = localStorage.getItem("pocket_field_v1");
+    if (!raw) return base;
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== "object") return base;
+    return {
+      ...base,
+      ...p,
+      name: typeof p.name === "string" && p.name.trim() ? p.name.trim() : base.name,
+      guild: typeof p.guild === "string" && p.guild.trim() ? p.guild.trim() : base.guild,
+      gold: typeof p.gold === "number" && !Number.isNaN(p.gold) ? p.gold : base.gold,
+      totalKills: typeof p.totalKills === "number" && !Number.isNaN(p.totalKills) ? p.totalKills : 0,
+      style: STYLES[p.style] ? p.style : "melee",
+      campId: CAMPS.some(c => c.id === p.campId) ? p.campId : "c1",
+      prof: PROFESSIONS[p.prof] ? p.prof : "mining",
+      foodId: ITEMS[p.foodId] ? p.foodId : "food_t1",
+      skills: { ...base.skills, ...(p.skills && typeof p.skills === "object" ? p.skills : {}) },
+      bank: p.bank && typeof p.bank === "object" ? p.bank : base.bank,
+      gearBag: Array.isArray(p.gearBag) ? p.gearBag.filter(g => g && ITEMS[g.baseId]) : [],
+      equipped: { ...base.equipped, ...(p.equipped && typeof p.equipped === "object" ? p.equipped : {}) },
+      colLog: p.colLog && typeof p.colLog === "object" ? p.colLog : {},
+      questsDone: Array.isArray(p.questsDone) ? p.questsDone : [],
+      chat: Array.isArray(p.chat) && p.chat.length > 0 ? p.chat : base.chat
+    };
+  } catch {
+    return base;
+  }
+}
+
+let state = safeLoad();
 let tab = "combat";
 let tickMs = 0;
 let turnCount = 0;
@@ -230,7 +251,10 @@ let slashRing = 0;
 let pulseTimer = 0;
 
 function totalLv() {
-  return [...Object.keys(state.skills)].reduce((a, k) => a + lvFromXp(state.skills[k], k === "hp" || k === "atk" || k === "def" || k === "range" || k === "mage" ? MAX_COMBAT_LV : MAX_SKILL_LV), 0);
+  return Object.keys(state.skills).reduce((a, k) => {
+    const cap = ["hp", "atk", "def", "range", "mage"].includes(k) ? MAX_COMBAT_LV : MAX_SKILL_LV;
+    return a + lvFromXp(state.skills[k], cap);
+  }, 0);
 }
 
 function stats(camp) {
@@ -254,7 +278,6 @@ function stats(camp) {
     atk += Math.round((b.atk || 0) * rM);
     str += Math.round((b.str || 0) * rM);
     def += Math.round((b.def || 0) * rM);
-    if (b.slayerPct && state.slayerTask?.campId === camp?.id) skillPct += b.slayerPct;
     if (b.set) sets[b.set] = (sets[b.set] || 0) + 1;
   }
 
@@ -270,8 +293,7 @@ function stats(camp) {
     autoMax: Math.max(3, Math.round(base * st.autoM * (1 + autoPct / 100))),
     skillMax: Math.max(6, Math.round(base * st.spM * (1 + skillPct / 100))),
     def,
-    crit: st.crit + (hybridActive ? 5 : 0),
-    hybridActive
+    crit: st.crit + (hybridActive ? 5 : 0)
   };
 }
 
@@ -285,14 +307,13 @@ function banner(msg) {
 }
 
 function save() {
-  localStorage.setItem("pocket_field_v1", JSON.stringify(state));
+  try { localStorage.setItem("pocket_field_v1", JSON.stringify(state)); } catch {}
 }
 
 function pickStarter(style) {
   state.starterDone = true;
   state.style = style;
-  const baseId = style === "range" ? "wep_t1" : "wep_t1";
-  const g = { uid: "st_" + Date.now(), baseId, rarity: "Common", plus: 0, starter: true };
+  const g = { uid: "st_" + Date.now(), baseId: "wep_t1", rarity: "Common", plus: 0, starter: true };
   state.gearBag.push(g);
   state.equipped.Weapon = g.uid;
   document.getElementById("starter-modal").classList.add("hidden");
@@ -329,14 +350,11 @@ function drawArena() {
   const W = canvas.width;
   const H = canvas.height;
   const camp = CAMPS.find(c => c.id === state.campId) || CAMPS[0];
-  const st = stats(camp);
   pulseTimer += 0.08;
 
-  // Top-down / isometric-style arena ground
   ctx.fillStyle = camp.ground;
   ctx.fillRect(0, 0, W, H);
 
-  // Lava / terrain veins
   ctx.strokeStyle = camp.lava;
   ctx.lineWidth = 2;
   ctx.globalAlpha = 0.25;
@@ -348,7 +366,6 @@ function drawArena() {
   }
   ctx.globalAlpha = 1;
 
-  // AoE / Skill Ring around center player
   const cx = W / 2;
   const cy = H / 2 + 8;
   ctx.beginPath();
@@ -366,7 +383,6 @@ function drawArena() {
     slashRing--;
   }
 
-  // Surrounding Monsters (Top, Bottom, Left, Right like the screenshot)
   const positions = [
     { x: cx, y: 46, main: true, hpRatio: Math.max(0, mobHp / camp.hp) },
     { x: cx, y: H - 34, main: true, hpRatio: Math.max(0.25, (mobHp / camp.hp) * 0.85) },
@@ -382,7 +398,6 @@ function drawArena() {
     ctx.textAlign = "center";
     ctx.fillText(pos.main ? camp.mobIcon : camp.sideIcon, pos.x, pos.y + bob);
 
-    // Label & HP bar
     ctx.font = "bold 9px sans-serif";
     ctx.fillStyle = "#f8fafc";
     ctx.fillText(`${pos.main ? camp.mobLv : camp.sideLv} ${pos.main ? camp.mobName : camp.sideMob}`, pos.x, pos.y - 22 + bob);
@@ -394,7 +409,6 @@ function drawArena() {
     ctx.fillRect(pos.x - bw / 2 + 1, pos.y + 9 + bob, (bw - 2) * pos.hpRatio, 3);
   });
 
-  // Player Sprite in Center
   const pBob = Math.cos(pulseTimer * 1.4) * 2;
   ctx.beginPath();
   ctx.arc(cx, cy + pBob, 16, 0, Math.PI * 2);
@@ -411,7 +425,6 @@ function drawArena() {
   ctx.fillStyle = "#fef08a";
   ctx.fillText(`<${state.guild}> ${state.name}`, cx, cy - 22 + pBob);
 
-  // Floating combat numbers
   for (let i = floats.length - 1; i >= 0; i--) {
     const f = floats[i];
     ctx.font = f.big ? "bold 14px sans-serif" : "bold 11px sans-serif";
@@ -449,8 +462,7 @@ function stepTick() {
       playerDps = Math.max(1200, Math.round(dmg * 115 + Math.random() * 450));
       if (useSkill) slashRing = 18;
 
-      const W = 380, H = 230;
-      addFloat(W / 2 + (Math.random() - 0.5) * 70, 58, `${isCrit ? "💥" : ""}${dmg}`, isCrit ? "#f43f5e" : useSkill ? "#e879f9" : "#fde047", isCrit || useSkill);
+      addFloat(190 + (Math.random() - 0.5) * 70, 58, `${isCrit ? "💥" : ""}${dmg}`, isCrit ? "#f43f5e" : useSkill ? "#e879f9" : "#fde047", isCrit || useSkill);
 
       if (mobHp <= 0) {
         state.totalKills++;
@@ -475,7 +487,7 @@ function stepTick() {
           if (Math.random() < 1 / d.c) addLoot(d.item, 1);
         }
         mobHp = camp.hp;
-        addFloat(W / 2, 74, `+${gGain}g • +${xpGain} XP`, "#4ade80", true);
+        addFloat(190, 74, `+${gGain}g • +${xpGain} XP`, "#4ade80", true);
       } else {
         const mDmg = Math.max(1, Math.floor(Math.random() * camp.maxHit) + 1 - Math.floor(st.def * 0.15));
         playerHp = Math.max(1, playerHp - mDmg);
@@ -513,7 +525,7 @@ function stepTick() {
 }
 
 function updateHud() {
-  document.getElementById("hud-gold").textContent = state.gold.toLocaleString();
+  document.getElementById("hud-gold").textContent = (state.gold || 0).toLocaleString();
   document.getElementById("hud-lv").textContent = totalLv();
   const camp = CAMPS.find(c => c.id === state.campId) || CAMPS[0];
   document.getElementById("header-zone").textContent = `${camp.name} (${camp.sub})`;
@@ -566,209 +578,213 @@ function sendChat() {
 function render() {
   updateHud();
   const main = document.getElementById("main-view");
-  const camp = CAMPS.find(c => c.id === state.campId) || CAMPS[0];
-  const st = stats(camp);
+  if (!main) return;
 
-  if (tab === "combat") {
-    const meters = [{ name: state.name, dps: playerDps, col: "#ef4444", me: true }, ...DPS_BOTS].sort((a, b) => b.dps - a.dps);
-    const maxDps = Math.max(...meters.map(m => m.dps));
-    const sObj = STYLES[state.style] || STYLES.melee;
-    const xpProg = Math.min(100, ((state.totalKills % 10) / 10) * 100 + 25);
+  try {
+    const camp = CAMPS.find(c => c.id === state.campId) || CAMPS[0];
+    const st = stats(camp);
 
-    main.innerHTML = `
-      <!-- LIVE CHAT BOX (TOP LIKE SCREENSHOT) -->
-      <div class="chat-box rounded-xl p-2 space-y-1 text-xs">
-        <div class="max-h-20 overflow-y-auto space-y-0.5 leading-tight">
-          ${state.chat.slice(-4).map(c => `<div><span class="font-bold text-amber-800">[${c.ch}]</span> <span class="font-semibold text-blue-900">${c.who}:</span> ${c.msg}</div>`).join("")}
-        </div>
-        <div class="flex gap-1.5 pt-1 border-t border-amber-900/20">
-          <span class="px-2 py-1 rounded bg-amber-900/15 text-[11px] font-bold text-amber-950">Near ▾</span>
-          <input id="chat-inp" onkeydown="if(event.key==='Enter')sendChat()" placeholder="Type here..." class="flex-1 bg-white/80 rounded px-2 py-1 text-xs text-slate-900 outline-none" />
-          <button onclick="sendChat()" class="px-3 py-1 rounded bg-sky-600 text-white font-bold text-xs">➤</button>
-        </div>
-      </div>
+    if (tab === "combat") {
+      const meters = [{ name: state.name, dps: playerDps, col: "#ef4444", me: true }, ...DPS_BOTS].sort((a, b) => b.dps - a.dps);
+      const maxDps = Math.max(...meters.map(m => m.dps));
+      const sObj = STYLES[state.style] || STYLES.melee;
+      const xpProg = Math.min(100, ((state.totalKills % 10) / 10) * 100 + 25);
 
-      <!-- LIVE DPS METER BARS -->
-      <div class="bg-black/65 rounded-xl p-2 space-y-1 border border-amber-900/40">
-        ${meters.slice(0, 5).map(m => `
-          <div class="relative h-5 rounded bg-slate-900/90 overflow-hidden flex items-center justify-between px-2 text-[11px] font-bold">
-            <div class="absolute inset-y-0 left-0 opacity-75" style="width:${(m.dps / maxDps) * 100}%;background:${m.col}"></div>
-            <span class="relative z-10 ${m.me ? 'text-amber-200' : 'text-white'}">${m.name}</span>
-            <span class="relative z-10 text-amber-200">${m.dps.toLocaleString()}/s</span>
+      main.innerHTML = `
+        <div class="chat-box rounded-xl p-2 space-y-1 text-xs">
+          <div class="max-h-20 overflow-y-auto space-y-0.5 leading-tight">
+            ${state.chat.slice(-4).map(c => `<div><span class="font-bold text-amber-800">[${c.ch}]</span> <span class="font-semibold text-blue-900">${c.who}:</span> ${c.msg}</div>`).join("")}
           </div>
-        `).join("")}
-      </div>
-
-      <!-- 2D FIELD CANVAS WITH MAP & QUEST BUTTONS -->
-      <div class="relative rounded-2xl overflow-hidden border-2 border-amber-700/60">
-        <canvas id="arena-canvas" width="380" height="230" class="w-full block"></canvas>
-
-        <!-- LEFT MAP BUTTON -->
-        <button onclick="state.homeOverlay = state.homeOverlay==='map'?'none':'map';render()" class="absolute left-2 bottom-2 px-2.5 py-1.5 rounded-xl bg-amber-950/90 border border-amber-500/70 text-[11px] font-bold text-amber-200">
-          🗺️ Map
-        </button>
-
-        <!-- RIGHT QUEST BUTTON -->
-        <button onclick="state.homeOverlay = state.homeOverlay==='quest'?'none':'quest';render()" class="absolute right-2 bottom-2 px-2.5 py-1.5 rounded-xl bg-amber-950/90 border border-amber-500/70 text-[11px] font-bold text-amber-200">
-          📜 Quest
-        </button>
-
-        ${state.homeOverlay === "map" ? `
-          <div class="absolute inset-2 bg-[#1a1310]/95 border border-amber-500/60 rounded-xl p-2.5 space-y-1.5 z-20">
-            <div class="flex justify-between items-center text-xs font-bold text-amber-400">
-              <span>🗺️ Select 2D Camp</span>
-              <button onclick="state.homeOverlay='none';render()" class="text-rose-400">✕</button>
-            </div>
-            ${CAMPS.map(c => `<button onclick="state.campId='${c.id}';mobHp=c.hp;state.homeOverlay='none';save();render()" class="w-full p-2 rounded-lg bg-slate-900 border ${state.campId===c.id?'border-amber-400':'border-slate-800'} flex justify-between text-xs font-bold">
-              <span>${c.mobIcon} ${c.name} (${c.sub})</span><span class="text-amber-300">T${c.tier}</span>
-            </button>`).join("")}
-          </div>` : ""}
-
-        ${state.homeOverlay === "quest" ? `
-          <div class="absolute inset-2 bg-[#1a1310]/95 border border-amber-500/60 rounded-xl p-2.5 space-y-1.5 z-20 overflow-y-auto">
-            <div class="flex justify-between items-center text-xs font-bold text-amber-400">
-              <span>📜 Quests & Slayer</span>
-              <button onclick="state.homeOverlay='none';render()" class="text-rose-400">✕</button>
-            </div>
-            ${QUESTS.map(q => {
-              const done = state.questsDone.includes(q.id);
-              const ready = !done && q.ok(state);
-              return `<div class="p-2 rounded-lg bg-slate-900 border border-slate-800 text-xs flex justify-between items-center">
-                <div><div class="font-bold">${done ? "✅" : "📜"} ${q.title}</div><div class="text-[10px] text-slate-400">${q.desc}</div></div>
-                ${ready ? `<button onclick="q.claim(state);state.questsDone.push('${q.id}');save();render()" class="px-2 py-1 rounded bg-amber-500 text-slate-950 font-bold text-[10px]">Claim</button>` : `<span class="text-[10px] text-amber-300">${q.rew}</span>`}
-              </div>`;
-            }).join("")}
-          </div>` : ""}
-      </div>
-
-      <!-- COOLDOWN SKILL PILLS + BIG CENTER ATTACK BUTTON + XP BAR -->
-      <div class="space-y-1.5">
-        <div class="flex justify-center gap-3 text-xs font-extrabold">
-          <div class="px-3 py-1 rounded-lg bg-purple-950/90 border border-purple-400/60 text-purple-200">${cd1 > 0 ? `${cd1}s` : "RDY"} <span class="text-[10px] block text-center">${sObj.s1}</span></div>
-          <div class="px-3 py-1 rounded-lg bg-purple-950/90 border border-purple-400/60 text-purple-200">${cd2 > 0 ? `${cd2}s` : "RDY"} <span class="text-[10px] block text-center">${sObj.s2}</span></div>
+          <div class="flex gap-1.5 pt-1 border-t border-amber-900/20">
+            <span class="px-2 py-1 rounded bg-amber-900/15 text-[11px] font-bold text-amber-950">Near ▾</span>
+            <input id="chat-inp" onkeydown="if(event.key==='Enter')sendChat()" placeholder="Type here..." class="flex-1 bg-white/80 rounded px-2 py-1 text-xs text-slate-900 outline-none" />
+            <button onclick="sendChat()" class="px-3 py-1 rounded bg-sky-600 text-white font-bold text-xs">➤</button>
+          </div>
         </div>
 
-        <button onclick="state.task = state.task?.type==='combat' ? null : {type:'combat',campId:state.campId};save();render()" class="atk-btn w-full py-2.5 rounded-2xl text-white font-extrabold text-base flex items-center justify-center gap-2">
-          <span>⚔️</span>
-          <span>${state.task?.type === "combat" ? "● Attacking" : "▶ Attack"}</span>
-          <span class="text-[11px] text-amber-300 font-semibold">(${st.autoMax}–${st.skillMax} DMG)</span>
-        </button>
-
-        <div class="h-4 rounded-full bg-slate-900 border border-amber-600/50 overflow-hidden relative flex items-center justify-center text-[10px] font-bold">
-          <div class="absolute inset-y-0 left-0 bg-gradient-to-r from-sky-500 to-cyan-400" style="width:${xpProg}%"></div>
-          <span class="relative z-10 text-white drop-shadow">Kills: ${state.totalKills} • HP ${playerHp}/${st.maxHp} • Style: ${sObj.name}</span>
-        </div>
-      </div>
-
-      <!-- COMPACT STYLE & FOOD CONTROLS -->
-      <div class="mmo-card rounded-xl p-2 flex items-center justify-between gap-1.5 text-[11px]">
-        <div class="flex gap-1">
-          ${Object.keys(STYLES).map(k => `<button onclick="state.style='${k}';save();render()" class="px-2 py-1 rounded-lg font-bold ${state.style===k?'bg-amber-500 text-slate-950':'bg-slate-900 text-slate-300'}">${STYLES[k].icon} ${STYLES[k].name}</button>`).join("")}
-        </div>
-        <div class="flex items-center gap-1">
-          <span class="text-emerald-400 font-bold">🍖${state.bank[state.foodId] || 0}</span>
-          <button onclick="state.trainDef=!state.trainDef;save();render()" class="px-2 py-1 rounded-lg font-bold ${state.trainDef?'bg-emerald-600 text-white':'bg-slate-900 text-slate-400'}">🛡️Def</button>
-        </div>
-      </div>
-    `;
-    drawArena();
-  }
-
-  else if (tab === "bag") {
-    main.innerHTML = `
-      <div class="grid grid-cols-2 gap-2">
-        <button onclick="state.bagTab='gear';render()" class="mmo-card rounded-xl py-2 text-xs font-bold ${state.bagTab==='gear'?'border-amber-400 text-amber-300':'text-slate-400'}">🛡️ Gear (${state.gearBag.length})</button>
-        <button onclick="state.bagTab='bank';render()" class="mmo-card rounded-xl py-2 text-xs font-bold ${state.bagTab==='bank'?'border-amber-400 text-amber-300':'text-slate-400'}">🏦 Bank</button>
-      </div>
-      ${state.bagTab === "gear" ? `
-        <div class="space-y-1.5">
-          ${state.gearBag.length === 0 ? `<div class="mmo-card rounded-xl p-3 text-xs text-slate-400">No gear in bag yet. Farm camps or forge in Professions.</div>` : state.gearBag.map(g => {
-            const b = ITEMS[g.baseId];
-            const eq = state.equipped[b.cat] === g.uid;
-            const r = RARITIES.find(x => x.id === g.rarity) || RARITIES[0];
-            return `<div class="mmo-card rounded-xl p-2.5 flex justify-between items-center text-xs">
-              <div><b class="${r.color}">${b.icon} ${b.name}${g.plus ? ` +${g.plus}` : ""}</b> <span class="text-[10px] text-slate-400">[${b.cat}]</span></div>
-              <div class="flex gap-1">
-                <button onclick="state.equipped['${b.cat}']=${eq ? 'null' : `'${g.uid}'`};save();render()" class="px-2.5 py-1 rounded bg-sky-700 font-bold">${eq ? "Unequip" : "Equip"}</button>
-                ${!b.starter ? `<button onclick="if(state.gold>=60&&(state.bank['${b.bar||'bar_t1'}']||0)>=1){state.gold-=60;state.bank['${b.bar||'bar_t1'}']--;g.plus=(g.plus||0)+1;save();render();}else banner('Need 60g + 1 Bar');" class="px-2 py-1 rounded bg-amber-600 font-bold">+1</button>` : ""}
-              </div>
-            </div>`;
-          }).join("")}
-        </div>
-      ` : `
-        <div class="space-y-1.5">
-          ${Object.entries(state.bank).filter(([, q]) => q > 0 && ITEMS[id]).length === 0 ? `<div class="mmo-card rounded-xl p-3 text-xs text-slate-400">Bank is empty.</div>` : Object.entries(state.bank).filter(([id, q]) => q > 0 && ITEMS[id]).map(([id, q]) => `
-            <div class="mmo-card rounded-xl p-2.5 flex justify-between items-center text-xs">
-              <span>${ITEMS[id].icon} <b>${ITEMS[id].name}</b> x${q}</span>
-              ${ITEMS[id].val > 0 ? `<button onclick="state.gold+=state.bank['${id}']*${ITEMS[id].val};state.bank['${id}']=0;save();render()" class="px-2.5 py-1 rounded bg-amber-600 font-bold">Sell All (${q * ITEMS[id].val}g)</button>` : ""}
+        <div class="bg-black/65 rounded-xl p-2 space-y-1 border border-amber-900/40">
+          ${meters.slice(0, 5).map(m => `
+            <div class="relative h-5 rounded bg-slate-900/90 overflow-hidden flex items-center justify-between px-2 text-[11px] font-bold">
+              <div class="absolute inset-y-0 left-0 opacity-75" style="width:${(m.dps / maxDps) * 100}%;background:${m.col}"></div>
+              <span class="relative z-10 ${m.me ? 'text-amber-200' : 'text-white'}">${m.name}</span>
+              <span class="relative z-10 text-amber-200">${m.dps.toLocaleString()}/s</span>
             </div>
           `).join("")}
         </div>
-      `}
-    `;
-  }
 
-  else if (tab === "log") {
-    const rares = Object.entries(ITEMS).filter(([, it]) => it.rare);
-    main.innerHTML = `
-      <div class="mmo-card rounded-xl p-3 space-y-2">
-        <div class="text-xs font-extrabold text-amber-400">🏆 Rare Collection Log & Slayer</div>
-        <div class="flex justify-between items-center text-xs bg-slate-900/90 p-2 rounded-lg">
-          <span>Slayer Pts: <b class="text-amber-300">${state.slayerPts || 0}</b> ${state.slayerTask ? `• Task: ${state.slayerTask.rem} left` : ""}</span>
-          <button onclick="const c=CAMPS[Math.floor(Math.random()*CAMPS.length)];state.slayerTask={campId:c.id,rem:15};save();render()" class="px-2.5 py-1 rounded bg-rose-600 font-bold text-[11px]">New Task</button>
+        <div class="relative rounded-2xl overflow-hidden border-2 border-amber-700/60">
+          <canvas id="arena-canvas" width="380" height="230" class="w-full block"></canvas>
+
+          <button onclick="state.homeOverlay = state.homeOverlay==='map'?'none':'map';render()" class="absolute left-2 bottom-2 px-2.5 py-1.5 rounded-xl bg-amber-950/90 border border-amber-500/70 text-[11px] font-bold text-amber-200">
+            🗺️ Map
+          </button>
+
+          <button onclick="state.homeOverlay = state.homeOverlay==='quest'?'none':'quest';render()" class="absolute right-2 bottom-2 px-2.5 py-1.5 rounded-xl bg-amber-950/90 border border-amber-500/70 text-[11px] font-bold text-amber-200">
+            📜 Quest
+          </button>
+
+          ${state.homeOverlay === "map" ? `
+            <div class="absolute inset-2 bg-[#1a1310]/95 border border-amber-500/60 rounded-xl p-2.5 space-y-1.5 z-20">
+              <div class="flex justify-between items-center text-xs font-bold text-amber-400">
+                <span>🗺️ Select 2D Camp</span>
+                <button onclick="state.homeOverlay='none';render()" class="text-rose-400">✕</button>
+              </div>
+              ${CAMPS.map(c => `<button onclick="state.campId='${c.id}';mobHp=${c.hp};state.homeOverlay='none';save();render()" class="w-full p-2 rounded-lg bg-slate-900 border ${state.campId===c.id?'border-amber-400':'border-slate-800'} flex justify-between text-xs font-bold">
+                <span>${c.mobIcon} ${c.name} (${c.sub})</span><span class="text-amber-300">T${c.tier}</span>
+              </button>`).join("")}
+            </div>` : ""}
+
+          ${state.homeOverlay === "quest" ? `
+            <div class="absolute inset-2 bg-[#1a1310]/95 border border-amber-500/60 rounded-xl p-2.5 space-y-1.5 z-20 overflow-y-auto">
+              <div class="flex justify-between items-center text-xs font-bold text-amber-400">
+                <span>📜 Quests & Slayer</span>
+                <button onclick="state.homeOverlay='none';render()" class="text-rose-400">✕</button>
+              </div>
+              ${QUESTS.map(q => {
+                const done = state.questsDone.includes(q.id);
+                const ready = !done && q.ok(state);
+                return `<div class="p-2 rounded-lg bg-slate-900 border border-slate-800 text-xs flex justify-between items-center">
+                  <div><div class="font-bold">${done ? "✅" : "📜"} ${q.title}</div><div class="text-[10px] text-slate-400">${q.desc}</div></div>
+                  ${ready ? `<button onclick="q.claim(state);state.questsDone.push('${q.id}');save();render()" class="px-2 py-1 rounded bg-amber-500 text-slate-950 font-bold text-[10px]">Claim</button>` : `<span class="text-[10px] text-amber-300">${q.rew}</span>`}
+                </div>`;
+              }).join("")}
+            </div>` : ""}
         </div>
-        ${rares.map(([id, it]) => `<div class="p-2 rounded-lg bg-slate-900/80 flex justify-between text-xs">
-          <span>${it.icon} <b>${it.name}</b></span>
-          <span class="${(state.colLog[id] || 0) > 0 ? 'text-emerald-400 font-bold' : 'text-slate-500'}">${(state.colLog[id] || 0) > 0 ? `x${state.colLog[id]}` : "Locked"}</span>
-        </div>`).join("")}
-      </div>
-    `;
-  }
 
-  else if (tab === "skills") {
-    const keys = Object.keys(PROFESSIONS);
-    const lv = lvFromXp(state.skills[state.prof], MAX_SKILL_LV);
-    main.innerHTML = `
-      <div class="grid grid-cols-3 gap-1.5">
-        ${keys.map(k => `<button onclick="state.prof='${k}';render()" class="mmo-card rounded-xl py-2 px-2 text-xs font-bold capitalize ${state.prof===k?'border-amber-400 text-amber-300':'text-slate-300'}">${k} (${lvFromXp(state.skills[k], MAX_SKILL_LV)})</button>`).join("")}
-      </div>
-      <div class="space-y-1.5">
-        ${PROFESSIONS[state.prof].map(a => {
-          const okLv = lv >= a.lv;
-          const active = state.task?.type === "skill" && state.task.actionId === a.id;
-          return `<div class="mmo-card rounded-xl p-2.5 flex justify-between items-center text-xs ${!okLv ? 'opacity-45' : ''}">
-            <div>
-              <div class="font-bold">${ITEMS[a.out].icon} ${a.name}</div>
-              <div class="text-[10px] text-slate-400">Lv.${a.lv} • +${a.xp} XP • ${(a.ms/1000).toFixed(1)}s</div>
-            </div>
-            <button ${!okLv ? "disabled" : ""} onclick="state.task=${active ? 'null' : `{type:'skill',actionId:'${a.id}'}`};save();render()" class="px-3 py-1.5 rounded-xl font-bold ${active ? 'bg-rose-600' : 'bg-amber-500 text-slate-950'}">${active ? "Stop" : okLv ? "Start" : `Lv.${a.lv}`}</button>
-          </div>`;
-        }).join("")}
-      </div>
-    `;
-  }
+        <div class="space-y-1.5">
+          <div class="flex justify-center gap-3 text-xs font-extrabold">
+            <div class="px-3 py-1 rounded-lg bg-purple-950/90 border border-purple-400/60 text-purple-200">${cd1 > 0 ? `${cd1}s` : "RDY"} <span class="text-[10px] block text-center">${sObj.s1}</span></div>
+            <div class="px-3 py-1 rounded-lg bg-purple-950/90 border border-purple-400/60 text-purple-200">${cd2 > 0 ? `${cd2}s` : "RDY"} <span class="text-[10px] block text-center">${sObj.s2}</span></div>
+          </div>
 
-  else if (tab === "shops") {
-    const shopList = [
-      { id: "tool_pick_t1", cost: 60, q: 1 },
-      { id: "tool_axe_t1", cost: 60, q: 1 },
-      { id: "food_t1", cost: 20, q: 5 },
-      { id: "arrow_t1", cost: 25, q: 25 },
-      { id: "rune_t1", cost: 25, q: 25 },
-      { id: "pot_auto", cost: 45, q: 3 }
-    ];
-    main.innerHTML = `
-      <div class="mmo-card rounded-xl p-3 space-y-2">
-        <div class="flex justify-between items-center text-xs font-bold text-amber-400">
-          <span>🏪 Town Shop</span>
-          <span>🪙 ${state.gold.toLocaleString()}g</span>
+          <button onclick="state.task = state.task?.type==='combat' ? null : {type:'combat',campId:state.campId};save();render()" class="atk-btn w-full py-2.5 rounded-2xl text-white font-extrabold text-base flex items-center justify-center gap-2">
+            <span>⚔️</span>
+            <span>${state.task?.type === "combat" ? "● Attacking" : "▶ Attack"}</span>
+            <span class="text-[11px] text-amber-300 font-semibold">(${st.autoMax}–${st.skillMax} DMG)</span>
+          </button>
+
+          <div class="h-4 rounded-full bg-slate-900 border border-amber-600/50 overflow-hidden relative flex items-center justify-center text-[10px] font-bold">
+            <div class="absolute inset-y-0 left-0 bg-gradient-to-r from-sky-500 to-cyan-400" style="width:${xpProg}%"></div>
+            <span class="relative z-10 text-white drop-shadow">Kills: ${state.totalKills} • HP ${playerHp}/${st.maxHp} • Style: ${sObj.name}</span>
+          </div>
         </div>
-        ${shopList.map(s => `<div class="p-2 rounded-lg bg-slate-900/90 flex justify-between items-center text-xs">
-          <span>${ITEMS[s.id].icon} <b>${ITEMS[s.id].name}</b> x${s.q}</span>
-          <button onclick="if(state.gold>=${s.cost}){state.gold-=${s.cost};addLoot('${s.id}',${s.q});save();render();}else banner('Not enough gold');" class="px-3 py-1 rounded bg-amber-500 text-slate-950 font-bold">${s.cost}g</button>
-        </div>`).join("")}
-      </div>
-    `;
+
+        <div class="mmo-card rounded-xl p-2 flex items-center justify-between gap-1.5 text-[11px]">
+          <div class="flex gap-1">
+            ${Object.keys(STYLES).map(k => `<button onclick="state.style='${k}';save();render()" class="px-2 py-1 rounded-lg font-bold ${state.style===k?'bg-amber-500 text-slate-950':'bg-slate-900 text-slate-300'}">${STYLES[k].icon} ${STYLES[k].name}</button>`).join("")}
+          </div>
+          <div class="flex items-center gap-1">
+            <span class="text-emerald-400 font-bold">🍖${state.bank[state.foodId] || 0}</span>
+            <button onclick="state.trainDef=!state.trainDef;save();render()" class="px-2 py-1 rounded-lg font-bold ${state.trainDef?'bg-emerald-600 text-white':'bg-slate-900 text-slate-400'}">🛡️Def</button>
+          </div>
+        </div>
+      `;
+      drawArena();
+    }
+
+    else if (tab === "bag") {
+      const bankEntries = Object.entries(state.bank).filter(([id, q]) => q > 0 && ITEMS[id]);
+      main.innerHTML = `
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="state.bagTab='gear';render()" class="mmo-card rounded-xl py-2 text-xs font-bold ${state.bagTab==='gear'?'border-amber-400 text-amber-300':'text-slate-400'}">🛡️ Gear (${state.gearBag.length})</button>
+          <button onclick="state.bagTab='bank';render()" class="mmo-card rounded-xl py-2 text-xs font-bold ${state.bagTab==='bank'?'border-amber-400 text-amber-300':'text-slate-400'}">🏦 Bank (${bankEntries.length})</button>
+        </div>
+        ${state.bagTab === "gear" ? `
+          <div class="space-y-1.5">
+            ${state.gearBag.length === 0 ? `<div class="mmo-card rounded-xl p-3 text-xs text-slate-400">No gear in bag yet. Farm camps or forge in Professions.</div>` : state.gearBag.map(g => {
+              const b = ITEMS[g.baseId];
+              const eq = state.equipped[b.cat] === g.uid;
+              const r = RARITIES.find(x => x.id === g.rarity) || RARITIES[0];
+              return `<div class="mmo-card rounded-xl p-2.5 flex justify-between items-center text-xs">
+                <div><b class="${r.color}">${b.icon} ${b.name}${g.plus ? ` +${g.plus}` : ""}</b> <span class="text-[10px] text-slate-400">[${b.cat}]</span></div>
+                <div class="flex gap-1">
+                  <button onclick="state.equipped['${b.cat}']=${eq ? 'null' : `'${g.uid}'`};save();render()" class="px-2.5 py-1 rounded bg-sky-700 font-bold">${eq ? "Unequip" : "Equip"}</button>
+                  ${!b.starter ? `<button onclick="if(state.gold>=60&&(state.bank['${b.bar||'bar_t1'}']||0)>=1){state.gold-=60;state.bank['${b.bar||'bar_t1'}']--;g.plus=(g.plus||0)+1;save();render();}else banner('Need 60g + 1 Bar');" class="px-2 py-1 rounded bg-amber-600 font-bold">+1</button>` : ""}
+                </div>
+              </div>`;
+            }).join("")}
+          </div>
+        ` : `
+          <div class="space-y-1.5">
+            ${bankEntries.length === 0 ? `<div class="mmo-card rounded-xl p-3 text-xs text-slate-400">Bank is empty.</div>` : bankEntries.map(([id, q]) => `
+              <div class="mmo-card rounded-xl p-2.5 flex justify-between items-center text-xs">
+                <span>${ITEMS[id].icon} <b>${ITEMS[id].name}</b> x${q}</span>
+                ${ITEMS[id].val > 0 ? `<button onclick="state.gold+=state.bank['${id}']*${ITEMS[id].val};state.bank['${id}']=0;save();render()" class="px-2.5 py-1 rounded bg-amber-600 font-bold">Sell All (${q * ITEMS[id].val}g)</button>` : ""}
+              </div>
+            `).join("")}
+          </div>
+        `}
+      `;
+    }
+
+    else if (tab === "log") {
+      const rares = Object.entries(ITEMS).filter(([, it]) => it.rare);
+      main.innerHTML = `
+        <div class="mmo-card rounded-xl p-3 space-y-2">
+          <div class="text-xs font-extrabold text-amber-400">🏆 Rare Collection Log & Slayer</div>
+          <div class="flex justify-between items-center text-xs bg-slate-900/90 p-2 rounded-lg">
+            <span>Slayer Pts: <b class="text-amber-300">${state.slayerPts || 0}</b> ${state.slayerTask ? `• Task: ${state.slayerTask.rem} left` : ""}</span>
+            <button onclick="const c=CAMPS[Math.floor(Math.random()*CAMPS.length)];state.slayerTask={campId:c.id,rem:15};save();render()" class="px-2.5 py-1 rounded bg-rose-600 font-bold text-[11px]">New Task</button>
+          </div>
+          ${rares.map(([id, it]) => `<div class="p-2 rounded-lg bg-slate-900/80 flex justify-between text-xs">
+            <span>${it.icon} <b>${it.name}</b></span>
+            <span class="${(state.colLog[id] || 0) > 0 ? 'text-emerald-400 font-bold' : 'text-slate-500'}">${(state.colLog[id] || 0) > 0 ? `x${state.colLog[id]}` : "Locked"}</span>
+          </div>`).join("")}
+        </div>
+      `;
+    }
+
+    else if (tab === "skills") {
+      const keys = Object.keys(PROFESSIONS);
+      const lv = lvFromXp(state.skills[state.prof], MAX_SKILL_LV);
+      main.innerHTML = `
+        <div class="grid grid-cols-3 gap-1.5">
+          ${keys.map(k => `<button onclick="state.prof='${k}';render()" class="mmo-card rounded-xl py-2 px-2 text-xs font-bold capitalize ${state.prof===k?'border-amber-400 text-amber-300':'text-slate-300'}">${k} (${lvFromXp(state.skills[k], MAX_SKILL_LV)})</button>`).join("")}
+        </div>
+        <div class="space-y-1.5">
+          ${PROFESSIONS[state.prof].map(a => {
+            const okLv = lv >= a.lv;
+            const active = state.task?.type === "skill" && state.task.actionId === a.id;
+            return `<div class="mmo-card rounded-xl p-2.5 flex justify-between items-center text-xs ${!okLv ? 'opacity-45' : ''}">
+              <div>
+                <div class="font-bold">${ITEMS[a.out].icon} ${a.name}</div>
+                <div class="text-[10px] text-slate-400">Lv.${a.lv} • +${a.xp} XP • ${(a.ms/1000).toFixed(1)}s</div>
+              </div>
+              <button ${!okLv ? "disabled" : ""} onclick="state.task=${active ? 'null' : `{type:'skill',actionId:'${a.id}'}`};save();render()" class="px-3 py-1.5 rounded-xl font-bold ${active ? 'bg-rose-600' : 'bg-amber-500 text-slate-950'}">${active ? "Stop" : okLv ? "Start" : `Lv.${a.lv}`}</button>
+            </div>`;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    else if (tab === "shops") {
+      const shopList = [
+        { id: "tool_pick_t1", cost: 60, q: 1 },
+        { id: "tool_axe_t1", cost: 60, q: 1 },
+        { id: "food_t1", cost: 20, q: 5 },
+        { id: "arrow_t1", cost: 25, q: 25 },
+        { id: "rune_t1", cost: 25, q: 25 },
+        { id: "pot_auto", cost: 45, q: 3 }
+      ];
+      main.innerHTML = `
+        <div class="mmo-card rounded-xl p-3 space-y-2">
+          <div class="flex justify-between items-center text-xs font-bold text-amber-400">
+            <span>🏪 Town Shop</span>
+            <span>🪙 ${(state.gold || 0).toLocaleString()}g</span>
+          </div>
+          ${shopList.map(s => `<div class="p-2 rounded-lg bg-slate-900/90 flex justify-between items-center text-xs">
+            <span>${ITEMS[s.id].icon} <b>${ITEMS[s.id].name}</b> x${s.q}</span>
+            <button onclick="if(state.gold>=${s.cost}){state.gold-=${s.cost};addLoot('${s.id}',${s.q});save();render();}else banner('Not enough gold');" class="px-3 py-1 rounded bg-amber-500 text-slate-950 font-bold">${s.cost}g</button>
+          </div>`).join("")}
+        </div>
+      `;
+    }
+  } catch (err) {
+    main.innerHTML = `<div class="mmo-card rounded-xl p-3 space-y-2 border-rose-500/60 text-xs">
+      <div class="font-bold text-rose-400">Display Recovery</div>
+      <div class="text-slate-300">${err?.message || err}</div>
+      <button onclick="localStorage.removeItem('pocket_field_v1');location.reload();" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold">Reset Save & Reload</button>
+    </div>`;
   }
 }
 
