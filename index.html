@@ -170,10 +170,10 @@ const QUESTS = [
 ];
 
 const DPS_BOTS = [
-  { name: "Zigrat", base: 5699, col: "#38bdf8" },
-  { name: "BriGuy", base: 4816, col: "#3b82f6" },
-  { name: "gizmo", base: 4434, col: "#2563eb" },
-  { name: "Jayna", base: 4307, col: "#eab308" }
+  { name: "Zigrat", dps: 5699, col: "#38bdf8" },
+  { name: "BriGuy", dps: 4816, col: "#3b82f6" },
+  { name: "gizmo", dps: 4434, col: "#2563eb" },
+  { name: "Jayna", dps: 4307, col: "#eab308" }
 ];
 
 const defState = () => ({
@@ -585,10 +585,14 @@ function render() {
     const st = stats(camp);
 
     if (tab === "combat") {
-      const meters = [{ name: state.name, dps: playerDps, col: "#ef4444", me: true }, ...DPS_BOTS].sort((a, b) => b.dps - a.dps);
-      const maxDps = Math.max(...meters.map(m => m.dps));
+      const safeDps = typeof playerDps === "number" && !Number.isNaN(playerDps) ? playerDps : 2850;
+      const meters = [
+        { name: state.name || "Player", dps: safeDps, col: "#ef4444", me: true },
+        ...DPS_BOTS.map(b => ({ ...b, dps: Number(b.dps) || 0 }))
+      ].sort((a, b) => b.dps - a.dps);
+      const maxDps = Math.max(1, ...meters.map(m => m.dps));
       const sObj = STYLES[state.style] || STYLES.melee;
-      const xpProg = Math.min(100, ((state.totalKills % 10) / 10) * 100 + 25);
+      const xpProg = Math.min(100, (((state.totalKills || 0) % 10) / 10) * 100 + 25);
 
       main.innerHTML = `
         <div class="chat-box rounded-xl p-2 space-y-1 text-xs">
