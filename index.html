@@ -52,7 +52,7 @@
       <span class="text-lg leading-none">⚔️</span><span class="mt-0.5">Gear</span>
     </button>
     <button onclick="setTab('bag')" id="nav-bag" class="flex flex-col items-center justify-center text-slate-700/80">
-      <span class="text-lg leading-none">🎒</span><span class="mt-0.5">Bag</span>
+      <span class="text-lg leading-none">🎒</span><span class="mt-0.5">Inventory</span>
     </button>
     <button onclick="setTab('skills')" id="nav-skills" class="flex flex-col items-center justify-center text-slate-700/80">
       <span class="text-lg leading-none">⛏️</span><span class="mt-0.5">Skill Tab</span>
@@ -698,7 +698,7 @@ function openLocalMapBankView() {
   getLocalMapBank(w.id);
   vaultOpen = true;
   setTab("bag");
-  banner(`🏦 Opened ${w.name.split(" (")[0]} Local Bank.`);
+  banner(`🏦 Opened ${w.name.split(" (")[0]} Bank.`);
 }
 
 function isInCookingRange() {
@@ -1311,6 +1311,7 @@ function getCanvasPoint(e) {
 }
 
 function onArenaPointerDown(e) {
+  if (pinchState) return;
   if (targetMenu) { targetMenu = null; render(); }
   const pt = getCanvasPoint(e);
   if (!pt) return;
@@ -1318,7 +1319,7 @@ function onArenaPointerDown(e) {
 }
 
 function onArenaPointerMove(e) {
-  if (!dragState) return;
+  if (pinchState || !dragState) return;
   const pt = getCanvasPoint(e);
   if (!pt) return;
   const dx = pt.sx - dragState.startX;
@@ -1336,7 +1337,7 @@ function onArenaPointerUp(e) {
   if (!dragState) return;
   const wasDrag = dragState.moved;
   dragState = null;
-  if (wasDrag) return;
+  if (pinchState || wasDrag) return;
   const pt = getCanvasPoint(e);
   if (!pt) return;
 
@@ -1400,6 +1401,8 @@ window.addEventListener("pointerup", onArenaPointerUp, { passive: true });
 function onArenaTouchStart(e) {
   if (e.touches && e.touches.length === 2) {
     dragState = null;
+    pendingTap = null;
+    playerAttackAnim = 0;
     pinchState = { dist: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), zoom: camZoom };
   }
 }
@@ -1772,15 +1775,31 @@ function drawLowPolyPolygon(ctx, points, color, strokeColor = "rgba(15,10,8,0.75
   if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = strokeW; ctx.lineJoin = "round"; ctx.stroke(); }
 }
 
+function getWorldAimAngle(x, y, styleKey) {
+  if (styleKey === "range") {
+    let best = null, bestD = Infinity;
+    for (const m of mobs) {
+      if (m.dead || isInsideSafeSkillZone(m.x, m.y, 12)) continue;
+      const d = Math.hypot(m.x - x, m.y - y);
+      if (d < bestD) { bestD = d; best = m; }
+    }
+    if (best && bestD <= 260) {
+      const raw = Math.atan2(best.y - (y - 1.5), best.x - (x + 7.5));
+      return Math.max(-0.55, Math.min(0.55, raw));
+    }
+  }
+  return 0;
+}
+
 function drawHumanSprite(ctx, x, y, opts = {}) {
   const {
     hairStyle = "short", hairColor = "#7c3f1d", tunicColor = "#2d5a27", skinColor = "#eab693",
     cloak = true, bob = 0, styleKey = "melee", armorTier = null, armorStyle = null,
-    weaponTier = "T1", hasLegs = false, isAttacking = false, scale = 1.36
+    weaponTier = "T1", hasLegs = false, isAttacking = false, aimAngle = 0, scale = 1.36
   } = opts;
   const armorPal = armorTier && TIER_PALETTES[armorStyle || styleKey]?.[armorTier] ? TIER_PALETTES[armorStyle || styleKey][armorTier] : null;
   const wepPal = TIER_PALETTES[styleKey]?.[weaponTier] || TIER_PALETTES.melee.T1;
-  const slashSwing = isAttacking ? Math.sin(pulseTimer * 6) * 0.45 : 0;
+  const recoilOffset = isAttacking ? -1.4 : 0;
 
   ctx.save();
   ctx.translate(x, y + bob);
@@ -1816,20 +1835,20 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   drawLowPolyPolygon(ctx, [[5.8, -7.2], [10.2, -5.8], [9.4, -1.2], [4.8, -1.8]], shadeHex(bodyC, -14), "#120b07", 1.1);
 
   ctx.save();
-  ctx.translate(7.5, -1.5);
-  ctx.rotate(slashSwing);
+  ctx.translate(7.5 + recoilOffset, -1.5);
+  ctx.rotate(aimAngle);
   if (styleKey === "range") {
     ctx.strokeStyle = wepPal.blade || "#92400e";
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(0, -11); ctx.quadraticCurveTo(isAttacking ? 8.5 : 5.5, 0, 0.5, 11);
+    ctx.moveTo(0, -11); ctx.quadraticCurveTo(isAttacking ? 7.5 : 5.5, 0, 0.5, 11);
     ctx.stroke();
     ctx.strokeStyle = "#f1f5f9";
     ctx.lineWidth = 1.0;
     ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0.5, 11); ctx.stroke();
     ctx.strokeStyle = "#fde68a";
     ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(isAttacking ? -3 : -1, 0); ctx.lineTo(isAttacking ? 12 : 9, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(isAttacking ? -2.5 : -1, 0); ctx.lineTo(isAttacking ? 11 : 9, 0); ctx.stroke();
   } else if (styleKey === "melee") {
     drawLowPolyPolygon(ctx, [[0, 1.5], [11.5, -12.5], [13.5, -10.5], [2.2, 3.2]], shadeHex(wepPal.blade, 35), "#0f172a", 1.0);
     drawLowPolyPolygon(ctx, [[-2.5, -0.5], [3.5, 4.5], [2.2, 6.2], [-3.8, 1.2]], trimC, "#1e1b18", 0.9);
@@ -1838,7 +1857,7 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(0, 7.5); ctx.lineTo(4.5, -12.5); ctx.stroke();
     ctx.fillStyle = wepPal.blade || "#e879f9";
-    ctx.beginPath(); ctx.arc(4.8, -14, isAttacking ? 4.4 : 3.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(4.8, -14, isAttacking ? 4.2 : 3.3, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 
@@ -1878,7 +1897,6 @@ function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0, tier 
   ctx.fill();
 
   if (kind === "blorch") {
-    // Tier-varied horns & silhouette
     if (tier >= 2) {
       drawLowPolyPolygon(ctx, [[-10, -11], [-16, -19], [-6, -14]], pal.horn, "#180904", 1.2);
       drawLowPolyPolygon(ctx, [[10, -11], [16, -19], [6, -14]], pal.horn, "#180904", 1.2);
@@ -1897,7 +1915,6 @@ function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0, tier 
     ctx.fillRect(-6.0, -5.0, 1.4, 1.8);
     ctx.fillRect(4.8, -5.0, 1.4, 1.8);
   } else if (kind === "fizzik") {
-    // Tall faceted wisp with tier-distinct crown & core
     drawLowPolyPolygon(ctx, [[-7.5, 5], [-10.5, -4], [-5.5, -13], [-2.5, -9], [0, -18.5], [2.8, -9.5], [6.2, -14], [10.5, -4], [7.5, 5], [0, 10]], pal.main, "#1c0a00", 1.45);
     drawLowPolyPolygon(ctx, [[-5.5, 3], [-6.5, -4], [0, -13], [6.2, -4], [5.2, 3], [0, 7.5]], pal.hi, null);
     drawLowPolyPolygon(ctx, [[-2.6, 1.5], [0, -7], [2.6, 1.5], [0, 5.2]], pal.belly, null);
@@ -1909,7 +1926,6 @@ function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0, tier 
     ctx.fillRect(-4.2, -3.5, 2.2, 2.2);
     ctx.fillRect(2.0, -3.5, 2.2, 2.2);
   } else {
-    // Stone/Alloy Imp with tier-distinct shoulders & crest
     drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [7.5, -13.5], [13.5, -4], [12, 8], [5.5, 11], [-5.5, 11]], pal.main, "#0f172a", 1.45);
     drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [0, 11], [-5.5, 11]], pal.hi, null);
     drawLowPolyPolygon(ctx, [[-14.5, 2], [-10.5, 1], [-9.5, 7.5], [-13.5, 8.5]], pal.horn, "#0f172a", 1.15);
@@ -2026,10 +2042,11 @@ function drawArena() {
 
   bots.forEach(b => {
     if (b.x < camX - 70 || b.x > camX + visW + 70 || b.y < camY - 70 || b.y > camY + visH + 70) return;
+    const bStyle = b.role?.style || "range";
     drawHumanSprite(ctx, b.x, b.y, {
       hairStyle: b.hairStyle, hairColor: b.hairColor, tunicColor: b.tunicColor, skinColor: b.skinColor,
       cloak: b.cloak, armorTier: b.armorTier, armorStyle: b.armorStyle, weaponTier: b.armorTier || "T1",
-      styleKey: b.role?.style || "range", scale: 1.22
+      styleKey: bStyle, aimAngle: getWorldAimAngle(b.x, b.y, bStyle), scale: 1.22
     });
     ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#e0f2fe";
     ctx.fillText(b.name, b.x, b.y - 26);
@@ -2066,7 +2083,8 @@ function drawArena() {
   drawHumanSprite(ctx, px, py, {
     hairStyle: app.hairStyle, hairColor: app.hairColor, tunicColor: app.tunicColor, skinColor: app.skinColor,
     cloak: app.cloak, armorTier: eqVis.armorTier, armorStyle: eqVis.armorStyle, weaponTier: eqVis.weaponTier,
-    hasLegs: eqVis.hasLegs, styleKey: eqVis.styleKey, isAttacking: playerAttackAnim > 0 || (state.task?.type === "combat" && mobsInCircle().length > 0), scale: 1.36
+    hasLegs: eqVis.hasLegs, styleKey: eqVis.styleKey, isAttacking: playerAttackAnim > 0,
+    aimAngle: getWorldAimAngle(px, py, eqVis.styleKey), scale: 1.36
   });
 
   ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fef08a";
@@ -2136,7 +2154,7 @@ function stepTick() {
 
       const targets = mobsInCircle();
       if (targets.length > 0) {
-        playerAttackAnim = 6;
+        playerAttackAnim = 4;
         if (activeStyle === "range" && reqCheck.ammoId && turnCount % 2 === 0) state.bank[reqCheck.ammoId] = Math.max(0, (state.bank[reqCheck.ammoId] || 0) - 1);
         else if (activeStyle === "mage" && reqCheck.runeId && turnCount % 2 === 0) state.bank[reqCheck.runeId] = Math.max(0, (state.bank[reqCheck.runeId] || 0) - 1);
 
@@ -2520,25 +2538,41 @@ function renderBag(m) {
   const localEntries = Object.entries(localBank).filter(([, q]) => (q || 0) > 0);
 
   m.innerHTML = `
-    <div class="h-full overflow-y-auto max-w-md mx-auto p-3 space-y-3">
+    <div class="h-full overflow-y-auto max-w-md mx-auto p-3 space-y-2.5">
       <div class="flex items-center justify-between">
-        <div><h1 class="text-base font-extrabold text-amber-400">🎒 Bag & Bank</h1><p class="text-[10px] text-slate-400">💰 ${state.gold.toLocaleString()}g</p></div>
+        <div>
+          <h1 class="text-base font-extrabold text-amber-400">🎒 Inventory</h1>
+          <p class="text-[10px] text-slate-400">💰 ${state.gold.toLocaleString()}g</p>
+        </div>
         <button onclick="vaultOpen=!vaultOpen;render();" class="px-2.5 py-1.5 rounded-xl ${vaultOpen ? "bg-amber-500 text-slate-950" : "mmo-card text-amber-200"} text-[11px] font-extrabold">🏦 ${world.name.split(" (")[0]} Bank (${localEntries.length})</button>
       </div>
       ${vaultOpen ? `
-        <div class="mmo-card rounded-2xl p-3 border-amber-400/50 space-y-2">
-          <div class="text-xs font-extrabold text-amber-300">🏦 ${world.name.split(" (")[0]} Local Bank</div>
+        <div class="mmo-card rounded-xl p-2.5 border-amber-400/50 space-y-1.5">
+          <div class="text-xs font-extrabold text-amber-300">🏦 ${world.name.split(" (")[0]} Bank</div>
           ${localEntries.map(([id, q]) => {
             const it = ITEMS[id] || { name: id, icon: "📦" };
-            return `<div class="flex items-center justify-between p-2 rounded-xl bg-black/40 text-xs"><span class="font-bold text-slate-200">${it.icon} ${it.name} <span class="text-amber-300">x${q}</span></span><div class="flex gap-1"><button onclick="withdrawFromLocalBank('${id}',1)" class="px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-extrabold">+1</button><button onclick="withdrawFromLocalBank('${id}',${q})" class="px-2 py-0.5 rounded bg-amber-600 text-slate-950 text-[10px] font-extrabold">All</button></div></div>`;
-          }).join("") || `<div class="text-[11px] text-slate-400 text-center py-2">Empty bank.</div>`}
+            return `<div class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-black/40 text-xs"><span class="font-bold text-slate-200">${it.icon} ${it.name} <span class="text-amber-300">x${q}</span></span><div class="flex gap-1"><button onclick="withdrawFromLocalBank('${id}',1)" class="px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-extrabold">+1</button><button onclick="withdrawFromLocalBank('${id}',${q})" class="px-2 py-0.5 rounded bg-amber-600 text-slate-950 text-[10px] font-extrabold">All</button></div></div>`;
+          }).join("") || `<div class="text-[11px] text-slate-400 text-center py-1.5">Bank empty.</div>`}
         </div>
       ` : ""}
       <div class="space-y-1.5">
         ${bagEntries.map(([id, q]) => {
           const it = ITEMS[id] || { name: id, icon: "📦", cat: "Item" };
-          return `<div class="mmo-card rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs"><div class="min-w-0"><div class="font-extrabold text-slate-100 truncate">${it.icon} ${it.name} <span class="text-amber-300">x${q}</span></div><div class="text-[10px] text-slate-400">${it.cat}${it.heal ? ` • +${it.heal} HP` : ""} • ~${getEconomySellPrice(id)}g ea</div></div><div class="flex gap-1 shrink-0">${it.heal ? `<button onclick="eatFood('${id}')" class="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-extrabold">Eat</button>` : ""}<button onclick="depositToLocalBank('${id}',1)" class="px-2 py-1 rounded-lg bg-slate-800 border border-amber-500/30 text-amber-200 text-[10px] font-bold">Bank +1</button><button onclick="sellItemInGeneralMarket('${id}',1)" class="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">Sell</button></div></div>`;
-        }).join("") || `<div class="mmo-card rounded-xl p-5 text-center text-xs text-slate-400">Bag is empty.</div>`}
+          const detail = it.heal ? `+${it.heal} HP • ~${getEconomySellPrice(id)}g` : `${it.cat} • ~${getEconomySellPrice(id)}g`;
+          return `
+            <div class="mmo-card rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <div class="font-extrabold text-slate-100 truncate">${it.icon} ${it.name} <span class="text-amber-300">x${q}</span></div>
+                <div class="text-[10px] text-slate-400 truncate">${detail}</div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                ${it.heal ? `<button onclick="eatFood('${id}')" class="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-extrabold">Eat</button>` : ""}
+                <button onclick="depositToLocalBank('${id}',1)" class="px-2 py-1 rounded-lg bg-slate-800 border border-amber-500/30 text-amber-200 text-[10px] font-bold">Bank</button>
+                <button onclick="sellItemInGeneralMarket('${id}',1)" class="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">Sell</button>
+              </div>
+            </div>
+          `;
+        }).join("") || `<div class="mmo-card rounded-xl p-5 text-center text-xs text-slate-400">Inventory empty.</div>`}
       </div>
     </div>
   `;
