@@ -28,7 +28,7 @@
       <div class="text-center">
         <div class="text-2xl">⚔️</div>
         <h2 class="text-base font-extrabold text-amber-400">Choose Starter Path</h2>
-        <p class="text-[11px] text-slate-300">Everyone starts on Map 1 (Tiers 1–3). Cook food or trade on the Marketplace to stay stocked.</p>
+        <p class="text-[11px] text-slate-300">Start on Map 1 (Tiers 1–3). Cook food or trade on the Marketplace to stay stocked.</p>
       </div>
       <button onclick="pickStarter('melee')" class="w-full p-2.5 rounded-xl bg-slate-900/90 border border-amber-500/40 text-left text-xs font-bold text-amber-300">⚔️ Melee Vanguard (+3 Atk/Str/Def)</button>
       <button onclick="pickStarter('range')" class="w-full p-2.5 rounded-xl bg-slate-900/90 border border-sky-500/40 text-left text-xs font-bold text-sky-300">🏹 Ranged Scout (+3 Atk/Str + 40 Arrows)</button>
@@ -110,41 +110,12 @@ const ITEMS = {
   rare_relic: { name: "Ancient Cinder Core", icon: "🔥", cat: "Relic", rare: true, val: 1600 }
 };
 
-// Multi-map world: Map 1 covers Tiers 1 to 3 + Town spawn; higher maps unlock further progression
 const WORLDS = [
-  {
-    id: "map1",
-    name: "Ashen Frontier (Map 1)",
-    tierRange: "Tiers 1–3",
-    reqTotalLv: 1,
-    townSpawn: { x: 490, y: 410, label: "Ashen Town" },
-    ground: "#3b1c12",
-    lava: "#ea580c",
-    bossAlert: "👑 [Cindrath the Ashen] prowls deep Tier 3!"
-  },
-  {
-    id: "map2",
-    name: "Obsidian Caldera (Map 2)",
-    tierRange: "Tiers 4–5",
-    reqTotalLv: 35,
-    townSpawn: { x: 490, y: 410, label: "Caldera Outpost" },
-    ground: "#26120f",
-    lava: "#ef4444",
-    bossAlert: "👑 [Magma Warden] guards the Caldera!"
-  },
-  {
-    id: "map3",
-    name: "Frostbound Reach (Map 3)",
-    tierRange: "Tiers 6+",
-    reqTotalLv: 75,
-    townSpawn: { x: 490, y: 410, label: "Rime Refuge" },
-    ground: "#172536",
-    lava: "#38bdf8",
-    bossAlert: "👑 [Glacier Sovereign] rules the Reach!"
-  }
+  { id: "map1", name: "Ashen Frontier (Map 1)", tierRange: "Tiers 1–3", reqTotalLv: 1, townSpawn: { x: 490, y: 410, label: "Ashen Town" }, ground: "#3b1c12", lava: "#ea580c", bossAlert: "👑 [Cindrath the Ashen] prowls deep Tier 3!" },
+  { id: "map2", name: "Obsidian Caldera (Map 2)", tierRange: "Tiers 4–5", reqTotalLv: 35, townSpawn: { x: 490, y: 410, label: "Caldera Outpost" }, ground: "#26120f", lava: "#ef4444", bossAlert: "👑 [Magma Warden] guards the Caldera!" },
+  { id: "map3", name: "Frostbound Reach (Map 3)", tierRange: "Tiers 6+", reqTotalLv: 75, townSpawn: { x: 490, y: 410, label: "Rime Refuge" }, ground: "#172536", lava: "#38bdf8", bossAlert: "👑 [Glacier Sovereign] rules the Reach!" }
 ];
 
-// Map 1 zones (Tiers 1 to 3) + Town hub
 const MAP_NODES = [
   { id: "town", worldId: "map1", isTown: true, name: "Ashen Town", lv: "Safe", x: 50, y: 50, tier: 0, hp: 1, maxHit: 0, xp: 0, gold: [0, 0], mobName: "Town Guard", mobLv: 100, mobIcon: "🛡️", sideMob: "Villager", sideLv: 1, sideIcon: "🧑‍🌾", drops: [] },
   { id: "t1_camp", worldId: "map1", name: "T1 Blorch Clearing", lv: "Tier 1", x: 30, y: 36, tier: 1, hp: 32, maxHit: 4, xp: 110, gold: [16, 34], mobName: "Blorch", mobLv: 12, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 10, sideIcon: "🔥", drops: [{ item: "food_t1", c: 3 }, { item: "bar_t1", c: 5 }, { item: "wep_t1", c: 22 }, { item: "rare_pet", c: 450 }] },
@@ -203,10 +174,10 @@ const QUESTS = [
 ];
 
 const DPS_BOTS = [
-  { name: "Zigrat", dps: 6309, col: "#38bdf8" },
-  { name: "Figgedy", dps: 5655, col: "#2563eb" },
-  { name: "gizmo", dps: 4764, col: "#3b82f6" },
-  { name: "Moonic", dps: 4594, col: "#22c55e" }
+  { name: "gizmo", dps: 5352, col: "#38bdf8" },
+  { name: "BriGuy", dps: 4952, col: "#2563eb" },
+  { name: "Feet", dps: 4449, col: "#3b82f6" },
+  { name: "Chronic", dps: 4349, col: "#22c55e" }
 ];
 
 const defState = () => ({
@@ -242,7 +213,7 @@ const defState = () => ({
 function safeLoad() {
   const base = defState();
   try {
-    const raw = localStorage.getItem("pocket_field_v2");
+    const raw = localStorage.getItem("pocket_field_v3");
     if (!raw) return base;
     const p = JSON.parse(raw);
     if (!p || typeof p !== "object") return base;
@@ -279,39 +250,41 @@ let cd1 = 0;
 let cd2 = 0;
 let mobHp = 32;
 let playerHp = 100;
-let playerDps = 4840;
+let playerDps = 2571;
 let floats = [];
 let slashRing = 0;
 let pulseTimer = 0;
 
 const VIEW_W = 412, VIEW_H = 740;
 const WORLD_W = 980, WORLD_H = 820;
+const RADAR_RADIUS = 112;
 let px = WORLD_W / 2, py = WORLD_H / 2 + 30;
 let camX = px - VIEW_W / 2, camY = py - VIEW_H / 2;
+let freeCam = false;
 
-// Double-tap to confirm walk state
 let pendingTap = null; // { x, y, time }
 let walkGoal = null;   // { x, y }
+let dragState = null;  // { startX, startY, camStartX, camStartY, moved }
 
-function makeMobs() {
+function makeStationaryMobs() {
   const list = [];
   const cx = WORLD_W / 2, cy = WORLD_H / 2 + 20;
   const coords = [
-    [cx - 140, cy - 120, true], [cx + 150, cy - 115, true], [cx - 175, cy + 95, true], [cx + 175, cy + 105, true],
-    [cx, cy - 220, true], [cx, cy + 235, true],
-    [cx - 95, cy - 175, false], [cx + 95, cy - 175, false], [cx - 110, cy + 165, false], [cx + 110, cy + 165, false],
-    [cx - 245, cy - 30, false], [cx + 245, cy - 25, false], [cx - 225, cy + 145, false], [cx + 225, cy + 150, false]
+    [cx - 85, cy - 110, true], [cx + 95, cy - 105, true], [cx - 110, cy + 90, true], [cx + 115, cy + 95, true],
+    [cx, cy - 195, true], [cx, cy + 205, true],
+    [cx - 65, cy - 155, false], [cx + 75, cy - 150, false], [cx - 80, cy + 145, false], [cx + 85, cy + 150, false],
+    [cx - 210, cy - 25, false], [cx + 210, cy - 20, false], [cx - 190, cy + 135, false], [cx + 195, cy + 140, false]
   ];
   coords.forEach(([x, y, main], idx) => {
     list.push({
-      x, y, hx: x, hy: y, main,
+      x, y, main,
       hpRatio: idx === 0 ? 1 : (0.55 + ((idx * 13) % 40) / 100),
       bars: main ? 5 : 3
     });
   });
   return list;
 }
-let mobs = makeMobs();
+let mobs = makeStationaryMobs();
 let activeMobIdx = 0;
 
 function isInTown() {
@@ -321,18 +294,58 @@ function isInTown() {
   return Math.hypot(px - w.townSpawn.x, py - w.townSpawn.y) < 72;
 }
 
-function handleCanvasTap(e) {
+function onArenaPointerDown(e) {
   const canvas = document.getElementById("arena-canvas");
   if (!canvas) return;
   const rect = canvas.getBoundingClientRect();
   const scaleX = VIEW_W / rect.width;
   const scaleY = VIEW_H / rect.height;
-  const clientX = e.touches?.[0]?.clientX ?? e.clientX;
-  const clientY = e.touches?.[0]?.clientY ?? e.clientY;
-  const wx = Math.max(40, Math.min(WORLD_W - 40, camX + (clientX - rect.left) * scaleX));
-  const wy = Math.max(60, Math.min(WORLD_H - 60, camY + (clientY - rect.top) * scaleY));
+  const sx = (e.clientX - rect.left) * scaleX;
+  const sy = (e.clientY - rect.top) * scaleY;
 
-  // Select mob if tapped near one, without forcing movement
+  dragState = {
+    startX: sx,
+    startY: sy,
+    camStartX: camX,
+    camStartY: camY,
+    moved: false
+  };
+}
+
+function onArenaPointerMove(e) {
+  if (!dragState) return;
+  const canvas = document.getElementById("arena-canvas");
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = VIEW_W / rect.width;
+  const scaleY = VIEW_H / rect.height;
+  const sx = (e.clientX - rect.left) * scaleX;
+  const sy = (e.clientY - rect.top) * scaleY;
+
+  const dx = sx - dragState.startX;
+  const dy = sy - dragState.startY;
+  if (Math.hypot(dx, dy) > 8) {
+    dragState.moved = true;
+    freeCam = true;
+    camX = Math.max(0, Math.min(WORLD_W - VIEW_W, dragState.camStartX - dx));
+    camY = Math.max(0, Math.min(WORLD_H - VIEW_H, dragState.camStartY - dy));
+  }
+}
+
+function onArenaPointerUp(e) {
+  if (!dragState) return;
+  const wasDrag = dragState.moved;
+  dragState = null;
+  if (wasDrag) return; // Dragging explores freely without placing walk markers
+
+  const canvas = document.getElementById("arena-canvas");
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = VIEW_W / rect.width;
+  const scaleY = VIEW_H / rect.height;
+  const wx = Math.max(40, Math.min(WORLD_W - 40, camX + (e.clientX - rect.left) * scaleX));
+  const wy = Math.max(60, Math.min(WORLD_H - 60, camY + (e.clientY - rect.top) * scaleY));
+
   let bestIdx = -1, bestDist = 38;
   mobs.forEach((m, i) => {
     const d = Math.hypot(m.x - wx, m.y - wy);
@@ -340,15 +353,14 @@ function handleCanvasTap(e) {
   });
   if (bestIdx >= 0) activeMobIdx = bestIdx;
 
-  // Double-tap to confirm walk (first tap sets preview marker)
+  // Quiet single-tap preview ring; double-tap confirms walk (no text popup on tap)
   const now = Date.now();
-  if (pendingTap && (now - pendingTap.time) <= 420 && Math.hypot(wx - pendingTap.x, wy - pendingTap.y) < 55) {
+  if (pendingTap && (now - pendingTap.time) <= 450 && Math.hypot(wx - pendingTap.x, wy - pendingTap.y) < 58) {
     walkGoal = { x: wx, y: wy };
     pendingTap = null;
-    addFloat(wx, wy - 14, "🚶 Walking", "#4ade80", false);
+    freeCam = false;
   } else {
     pendingTap = { x: wx, y: wy, time: now };
-    addFloat(wx, wy - 12, "2x tap to walk", "#fde047", false);
   }
 }
 
@@ -359,6 +371,7 @@ function lockNearestMob() {
     if (d < bestD) { bestD = d; bestIdx = i; }
   });
   activeMobIdx = bestIdx;
+  freeCam = false;
   addFloat(mobs[bestIdx].x, mobs[bestIdx].y - 26, "🎯 Target", "#38bdf8", false);
 }
 
@@ -378,13 +391,10 @@ function updateMovement() {
   px = Math.max(36, Math.min(WORLD_W - 36, px));
   py = Math.max(50, Math.min(WORLD_H - 50, py));
 
-  camX = Math.max(0, Math.min(WORLD_W - VIEW_W, px - VIEW_W / 2));
-  camY = Math.max(0, Math.min(WORLD_H - VIEW_H, py - VIEW_H / 2));
-
-  mobs.forEach((m, i) => {
-    m.x = m.hx + Math.cos(pulseTimer * 0.45 + i * 1.4) * 14;
-    m.y = m.hy + Math.sin(pulseTimer * 0.45 + i * 1.4) * 12;
-  });
+  if (!freeCam) {
+    camX = Math.max(0, Math.min(WORLD_W - VIEW_W, px - VIEW_W / 2));
+    camY = Math.max(0, Math.min(WORLD_H - VIEW_H, py - VIEW_H / 2));
+  }
 }
 
 function totalLv() {
@@ -424,6 +434,10 @@ function stats(camp) {
   };
 }
 
+function mobsInRadar() {
+  return mobs.filter(m => Math.hypot(m.x - px, m.y - py) <= RADAR_RADIUS + 20);
+}
+
 function banner(msg) {
   const el = document.getElementById("banner");
   if (!el) return;
@@ -434,7 +448,7 @@ function banner(msg) {
 }
 
 function save() {
-  try { localStorage.setItem("pocket_field_v2", JSON.stringify(state)); } catch {}
+  try { localStorage.setItem("pocket_field_v3", JSON.stringify(state)); } catch {}
 }
 
 function pickStarter(style) {
@@ -494,7 +508,7 @@ function drawArena() {
   }
   ctx.globalAlpha = 1;
 
-  // Designated Town Spawn zone in world
+  // Designated Town Spawn zone
   const tx = world.townSpawn.x - camX;
   const ty = world.townSpawn.y - camY;
   ctx.beginPath();
@@ -509,7 +523,7 @@ function drawArena() {
   ctx.fillStyle = "#6ee7b7";
   ctx.fillText(`🏰 ${world.townSpawn.label} (Safe)`, tx, ty - 74);
 
-  // Single-tap preview waypoint marker
+  // Quiet single-tap preview ring
   if (pendingTap) {
     const pwx = pendingTap.x - camX;
     const pwy = pendingTap.y - camY;
@@ -522,7 +536,7 @@ function drawArena() {
     ctx.setLineDash([]);
   }
 
-  // Confirmed double-tap walk destination marker
+  // Confirmed double-tap destination marker
   if (walkGoal) {
     const sx = walkGoal.x - camX;
     const sy = walkGoal.y - camY;
@@ -536,54 +550,58 @@ function drawArena() {
   const spx = px - camX;
   const spy = py - camY;
 
+  // Radar ring
   ctx.beginPath();
-  ctx.arc(spx, spy, 92, 0, Math.PI * 2);
-  ctx.strokeStyle = "rgba(253, 224, 71, 0.35)";
+  ctx.arc(spx, spy, RADAR_RADIUS, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(253, 224, 71, 0.04)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(253, 224, 71, 0.5)";
   ctx.lineWidth = 2;
   ctx.stroke();
 
   if (slashRing > 0) {
     ctx.beginPath();
-    ctx.arc(spx, spy, 92 * (1 - slashRing / 18), 0, Math.PI * 2);
+    ctx.arc(spx, spy, RADAR_RADIUS * (1 - slashRing / 18), 0, Math.PI * 2);
     ctx.strokeStyle = "#fde047";
     ctx.lineWidth = 3;
     ctx.stroke();
     slashRing--;
   }
 
+  // Stationary mobs (no wandering)
   mobs.forEach((m, idx) => {
     const mx = m.x - camX;
     const my = m.y - camY;
     if (mx < -50 || mx > VIEW_W + 50 || my < -50 || my > VIEW_H + 50) return;
 
-    const bob = Math.sin(pulseTimer + idx) * 2.5;
+    const inRange = Math.hypot(m.x - px, m.y - py) <= RADAR_RADIUS + 20;
     const isLocked = idx === activeMobIdx;
     const ratio = isLocked ? Math.max(0, mobHp / Math.max(1, camp.hp)) : m.hpRatio;
 
-    if (isLocked) {
+    if (isLocked || inRange) {
       ctx.beginPath();
-      ctx.arc(mx, my, 22, 0, Math.PI * 2);
-      ctx.strokeStyle = "#f97316";
-      ctx.lineWidth = 1.6;
+      ctx.arc(mx, my, 21, 0, Math.PI * 2);
+      ctx.strokeStyle = isLocked ? "#f97316" : "rgba(250, 204, 21, 0.45)";
+      ctx.lineWidth = isLocked ? 1.8 : 1.1;
       ctx.stroke();
     }
 
     ctx.font = m.main ? "26px sans-serif" : "20px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(m.main ? camp.mobIcon : camp.sideIcon, mx, my + bob);
+    ctx.fillText(m.main ? camp.mobIcon : camp.sideIcon, mx, my);
 
     ctx.font = "bold 9px sans-serif";
     ctx.fillStyle = "#f8fafc";
-    ctx.fillText(`${m.main ? camp.mobLv : camp.sideLv} ${m.main ? camp.mobName : camp.sideMob}`, mx, my - 20 + bob);
+    ctx.fillText(`${m.main ? camp.mobLv : camp.sideLv} ${m.main ? camp.mobName : camp.sideMob}`, mx, my - 20);
 
     const bw = m.main ? 44 : 34;
     ctx.fillStyle = "#0f172a";
-    ctx.fillRect(mx - bw / 2, my + 8 + bob, bw, 5);
+    ctx.fillRect(mx - bw / 2, my + 8, bw, 5);
     ctx.fillStyle = "#ef4444";
-    ctx.fillRect(mx - bw / 2 + 1, my + 9 + bob, (bw - 2) * ratio, 3);
+    ctx.fillRect(mx - bw / 2 + 1, my + 9, (bw - 2) * ratio, 3);
     ctx.font = "bold 8px sans-serif";
     ctx.fillStyle = "#fde047";
-    ctx.fillText(`x${m.bars}`, mx + bw / 2 + 8, my + 13 + bob);
+    ctx.fillText(`x${m.bars}`, mx + bw / 2 + 8, my + 13);
   });
 
   const pBob = Math.cos(pulseTimer * 1.4) * 2;
@@ -620,6 +638,9 @@ function stepTick() {
   if (state.task?.type === "combat" && !isInTown()) {
     const camp = MAP_NODES.find(c => c.id === state.campId) || MAP_NODES[1];
     const st = stats(camp);
+    const radarTargets = mobsInRadar();
+    const targetCount = Math.max(1, radarTargets.length);
+
     if (cd1 > 0) cd1 = Math.max(0, +(cd1 - 0.1).toFixed(1));
     if (cd2 > 0) cd2 = Math.max(0, +(cd2 - 0.1).toFixed(1));
     tickMs += 100;
@@ -632,16 +653,20 @@ function stepTick() {
       else if (cd1 === 0 && turnCount % 2 === 0) cd1 = 2;
 
       const isCrit = Math.random() * 100 < st.crit;
-      let dmg = useSkill
+      const singleHit = useSkill
         ? Math.round((Math.floor(Math.random() * st.skillMax) + 4) * (isCrit ? 1.75 : 1))
         : Math.round((Math.floor(Math.random() * st.autoMax) + 2) * (isCrit ? 1.5 : 1));
 
-      mobHp = Math.max(0, mobHp - dmg);
-      playerDps = Math.max(1800, Math.round(dmg * 135 + Math.random() * 650));
+      // Radar damage output scales with targets caught inside the radar ring (no skill potions)
+      const radarSweepFactor = useSkill ? targetCount : (1 + (targetCount - 1) * 0.45);
+      const totalRadarDmg = Math.max(2, Math.round(singleHit * radarSweepFactor));
+
+      mobHp = Math.max(0, mobHp - totalRadarDmg);
+      playerDps = Math.max(1400, Math.round(totalRadarDmg * 145 + Math.random() * 420));
       if (useSkill) slashRing = 18;
 
-      const targetMob = mobs[activeMobIdx] || mobs[0];
-      addFloat(targetMob.x + (Math.random() - 0.5) * 32, targetMob.y - 14, `${isCrit ? "💥" : ""}${dmg}`, isCrit ? "#f43f5e" : useSkill ? "#e879f9" : "#fde047", isCrit || useSkill);
+      const focusMob = radarTargets[0] || mobs[activeMobIdx] || mobs[0];
+      addFloat(focusMob.x + (Math.random() - 0.5) * 28, focusMob.y - 14, `${isCrit ? "💥" : ""}${totalRadarDmg}`, isCrit ? "#f43f5e" : useSkill ? "#e879f9" : "#fde047", isCrit || useSkill);
 
       if (mobHp <= 0) {
         state.totalKills++;
@@ -666,11 +691,10 @@ function stepTick() {
           if (Math.random() < 1 / d.c) addLoot(d.item, 1);
         }
         mobHp = Math.max(10, camp.hp);
-        addFloat(targetMob.x, targetMob.y - 28, `+${gGain}g • +${xpGain} XP`, "#4ade80", true);
+        addFloat(focusMob.x, focusMob.y - 28, `+${gGain}g • +${xpGain} XP`, "#4ade80", true);
       } else {
         const mDmg = Math.max(1, Math.floor(Math.random() * camp.maxHit) + 1 - Math.floor(st.def * 0.15));
         playerHp = Math.max(1, playerHp - mDmg);
-        // Eat cooked food from bank (no potions)
         const foodKeys = ["food_t3", "food_t2", "food_t1"];
         const chosenFood = foodKeys.find(fk => (state.bank[fk] || 0) > 0);
         if (playerHp <= st.maxHp * 0.45 && chosenFood) {
@@ -755,6 +779,7 @@ function travelToTownSpawn() {
   state.campId = "town";
   px = world.townSpawn.x;
   py = world.townSpawn.y;
+  freeCam = false;
   walkGoal = null;
   pendingTap = null;
   state.homeOverlay = "none";
@@ -769,6 +794,7 @@ function travelToZoneNode(id) {
   mobHp = Math.max(10, node.hp);
   px = (node.x / 100) * WORLD_W;
   py = (node.y / 100) * WORLD_H;
+  freeCam = false;
   walkGoal = null;
   pendingTap = null;
   state.homeOverlay = "none";
@@ -787,6 +813,7 @@ function travelToWorldMap(worldId) {
   state.campId = worldId === "map1" ? "t1_camp" : "town";
   px = w.townSpawn.x + (worldId === "map1" ? -90 : 0);
   py = w.townSpawn.y - 40;
+  freeCam = false;
   walkGoal = null;
   pendingTap = null;
   state.homeOverlay = "none";
@@ -810,7 +837,7 @@ function render() {
     const inTown = isInTown();
 
     if (tab === "combat") {
-      const safeDps = typeof playerDps === "number" && !Number.isNaN(playerDps) ? playerDps : 4840;
+      const safeDps = typeof playerDps === "number" && !Number.isNaN(playerDps) ? playerDps : 2571;
       const meters = [
         { name: state.name || "Player", dps: safeDps, col: "#ef4444", me: true },
         ...DPS_BOTS.map(b => ({ ...b, dps: Number(b.dps) || 0 }))
@@ -821,7 +848,11 @@ function render() {
 
       main.innerHTML = `
         <div class="relative w-full h-[calc(100vh-4rem)] min-h-[560px] overflow-hidden">
-          <canvas id="arena-canvas" width="${VIEW_W}" height="${VIEW_H}" onpointerdown="handleCanvasTap(event)" class="w-full h-full block"></canvas>
+          <canvas id="arena-canvas" width="${VIEW_W}" height="${VIEW_H}"
+            onpointerdown="onArenaPointerDown(event)"
+            onpointermove="onArenaPointerMove(event)"
+            onpointerup="onArenaPointerUp(event)"
+            class="w-full h-full block"></canvas>
 
           <!-- Top HUD strip -->
           <div class="absolute top-2 inset-x-2 flex items-center justify-between gap-1 text-[10px] font-bold pointer-events-none">
@@ -910,7 +941,10 @@ function render() {
           ${state.homeOverlay === "map" ? `
             <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5">
               <div class="map-frame rounded-2xl w-full max-w-sm p-2.5 space-y-2 relative">
-                <div class="text-center font-extrabold text-sm text-amber-950">${world.name} (${world.tierRange})</div>
+                <div class="flex justify-between items-center">
+                  <span class="font-extrabold text-sm text-amber-950">${world.name} (${world.tierRange})</span>
+                  <button onclick="state.homeOverlay='none';render()" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
+                </div>
                 <div class="relative h-64 rounded-xl overflow-hidden border-2 border-amber-700/70" style="background:linear-gradient(90deg,${world.lava} 0%,#ea580c 7%,${world.ground} 7%,#1c0e09 100%)">
                   ${MAP_NODES.filter(n => n.worldId === world.id).map(n => `
                     <button onclick="travelToZoneNode('${n.id}')" style="left:${n.x}%;top:${n.y}%" class="absolute -translate-x-1/2 -translate-y-1/2 text-center leading-tight">
@@ -938,7 +972,6 @@ function render() {
                 <div class="grid grid-cols-1 gap-1.5">
                   <button onclick="travelToTownSpawn()" class="py-1.5 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-700 text-white font-extrabold text-xs border border-emerald-300">🏰 Travel to town (${world.townSpawn.label} Spawn)</button>
                 </div>
-                <button onclick="state.homeOverlay='none';render()" class="mx-auto flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-b from-rose-500 to-rose-700 text-white font-extrabold border-2 border-amber-300 shadow">✕</button>
               </div>
             </div>` : ""}
 
@@ -947,7 +980,7 @@ function render() {
               <div class="parchment-card rounded-2xl w-full max-w-sm p-3 space-y-2">
                 <div class="flex justify-between items-center text-xs font-extrabold text-amber-950">
                   <span>📜 Quests & Slayer</span>
-                  <button onclick="state.homeOverlay='none';render()" class="px-2 py-0.5 rounded bg-rose-600 text-white">✕</button>
+                  <button onclick="state.homeOverlay='none';render()" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
                 </div>
                 ${QUESTS.map(q => {
                   const done = state.questsDone.includes(q.id);
@@ -968,7 +1001,7 @@ function render() {
                     <div class="font-extrabold text-base text-slate-900">${state.name} <span class="text-sky-700 text-xs">&lt;${state.guild}&gt;</span></div>
                     <div class="text-[11px] font-bold text-slate-700">Total Lv ${totalLv()} • 🪙 ${(state.gold||0).toLocaleString()}</div>
                   </div>
-                  <button onclick="state.homeOverlay='none';render()" class="px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-bold">✕</button>
+                  <button onclick="state.homeOverlay='none';render()" class="w-7 h-7 rounded-lg bg-rose-600 text-white text-xs font-extrabold">✕</button>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
                   <div class="p-2 rounded-xl bg-white/80 border border-amber-700/30">🎉 Events <div class="text-[10px] text-slate-600 font-semibold">3 active</div></div>
@@ -981,7 +1014,7 @@ function render() {
                 <div class="grid grid-cols-3 gap-1.5 text-center text-[10px] font-bold text-slate-800 pt-1">
                   <div class="p-1.5 rounded-lg bg-white/70">🏆 Ranks</div>
                   <button onclick="state.homeOverlay='none';setTab('pet')" class="p-1.5 rounded-lg bg-white/70">🐾 Log</button>
-                  <button onclick="if(confirm('Reset save?')){localStorage.removeItem('pocket_field_v2');location.reload();}" class="p-1.5 rounded-lg bg-white/70">⚙️ Reset</button>
+                  <button onclick="if(confirm('Reset save?')){localStorage.removeItem('pocket_field_v3');location.reload();}" class="p-1.5 rounded-lg bg-white/70">⚙️ Reset</button>
                 </div>
               </div>
             </div>` : ""}
@@ -995,7 +1028,10 @@ function render() {
       main.innerHTML = `
         <div class="p-2.5 space-y-2.5 max-w-md mx-auto">
           <div class="parchment-card rounded-2xl p-3 space-y-2.5">
-            <div class="text-center font-extrabold text-sm text-amber-950">Equipment</div>
+            <div class="flex justify-between items-center">
+              <span class="font-extrabold text-sm text-amber-950">Equipment</span>
+              <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
+            </div>
             <div class="grid grid-cols-4 gap-2 text-center">
               ${GEAR_SLOTS.slice(0, 4).map(slot => {
                 const g = state.gearBag.find(x => x.uid === state.equipped[slot]);
@@ -1062,7 +1098,10 @@ function render() {
       main.innerHTML = `
         <div class="p-2.5 space-y-2.5 max-w-md mx-auto">
           <div class="parchment-card rounded-2xl p-3 space-y-2">
-            <div class="font-extrabold text-sm text-amber-950">🐾 Pets, Collection Log & Slayer</div>
+            <div class="flex justify-between items-center">
+              <span class="font-extrabold text-sm text-amber-950">🐾 Pets, Collection Log & Slayer</span>
+              <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
+            </div>
             <div class="flex justify-between items-center text-xs bg-white/80 p-2 rounded-xl border border-amber-800/20 text-slate-900">
               <span>Slayer Pts: <b class="text-amber-800">${state.slayerPts || 0}</b> ${state.slayerTask ? `• Task: ${state.slayerTask.rem} left` : ""}</span>
               <button onclick="const c=MAP_NODES[1+Math.floor(Math.random()*(MAP_NODES.length-1))];state.slayerTask={campId:c.id,rem:15};save();render()" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold text-[11px]">New Task</button>
@@ -1082,6 +1121,11 @@ function render() {
       const activeSkill = state.task?.type === "skill" ? Object.values(PROFESSIONS).flat().find(a => a.id === state.task.actionId) : null;
       main.innerHTML = `
         <div class="p-2.5 space-y-2.5 max-w-md mx-auto">
+          <div class="parchment-card rounded-2xl p-2.5 flex justify-between items-center">
+            <span class="font-extrabold text-sm text-amber-950">⛏️ Professions</span>
+            <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
+          </div>
+
           ${activeSkill ? `
             <div class="parchment-card rounded-2xl p-3 space-y-1.5">
               <div class="flex justify-between text-xs font-extrabold text-amber-950">
@@ -1126,8 +1170,8 @@ function render() {
         <div class="p-2.5 space-y-2.5 max-w-md mx-auto">
           <div class="parchment-card rounded-2xl p-3 space-y-2">
             <div class="flex justify-between items-center text-xs font-extrabold text-amber-950">
-              <span>⚖️ Player Marketplace</span>
-              <span>🪙 ${(state.gold || 0).toLocaleString()}g</span>
+              <span>⚖️ Player Marketplace • 🪙 ${(state.gold || 0).toLocaleString()}g</span>
+              <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
             </div>
             <div class="text-[10px] text-slate-700 font-semibold">No NPC potions—cook food or buy food, gear, and T1–T3 resources from other players.</div>
             <div class="space-y-1.5">
@@ -1162,7 +1206,7 @@ function render() {
     main.innerHTML = `<div class="mmo-card m-3 rounded-xl p-3 space-y-2 border-rose-500/60 text-xs">
       <div class="font-bold text-rose-400">Display Recovery</div>
       <div class="text-slate-300">${err?.message || err}</div>
-      <button onclick="localStorage.removeItem('pocket_field_v2');location.reload();" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold">Reset Save & Reload</button>
+      <button onclick="localStorage.removeItem('pocket_field_v3');location.reload();" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold">Reset Save & Reload</button>
     </div>`;
   }
 }
