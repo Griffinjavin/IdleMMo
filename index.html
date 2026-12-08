@@ -98,16 +98,20 @@ function cloneData(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
-// ==================== 1. OSRS XP TABLE (1-99) ====================
+// ==================== 1. POCKETMMO FAST XP CURVE (MAX 120 SKILL / 250 COMBAT) ====================
+const MAX_SKILL_LEVEL = 120;
+const MAX_COMBAT_LEVEL = 250;
+const SKILL_XP_RATIO = 0.85; // Skill XP tuned slightly below Combat XP
+
 const XP_TABLE = [0, 0];
-let acc = 0;
-for (let lv = 1; lv < 99; lv++) {
-  acc += Math.floor(lv + 300 * Math.pow(2, lv / 7));
-  XP_TABLE.push(Math.floor(acc / 4));
+for (let lv = 2; lv <= MAX_COMBAT_LEVEL; lv++) {
+  XP_TABLE.push(Math.floor(45 * Math.pow(lv - 1, 1.78)));
 }
-function getLevel(xp) {
+function getLevel(xp, maxCap = MAX_COMBAT_LEVEL) {
   const safeXp = typeof xp === "number" && !Number.isNaN(xp) ? xp : 0;
-  for (let lv = 99; lv >= 1; lv--) if (safeXp >= XP_TABLE[lv]) return lv;
+  for (let lv = maxCap; lv >= 1; lv--) {
+    if (safeXp >= XP_TABLE[lv]) return lv;
+  }
   return 1;
 }
 
@@ -228,62 +232,63 @@ const ITEMS = {
   rare_bottle: { name: "Sunken Sea Reliquary", icon: "🏺", cat: "Skilling Relic", rare: true, val: 1600 }
 };
 
+// Skill base XP is ~0.85x of comparable combat camp XP for slightly slower skill pacing than combat
 const SKILL_ACTIONS = {
   woodcutting: [
-    { id: "wc1", name: "Chop T1 Ash Tree", lv: 1, xp: 25, time: 2500, out: "log_t1", qty: 1, rare: { item: "rare_amber", chance: 250 } },
-    { id: "wc2", name: "Chop T2 Birch Tree", lv: 15, xp: 45, time: 3000, out: "log_t2", qty: 1, rare: { item: "rare_amber", chance: 200 } },
-    { id: "wc3", name: "Chop T3 Ironwood", lv: 35, xp: 85, time: 3600, out: "log_t3", qty: 1, rare: { item: "rare_amber", chance: 150 } },
-    { id: "wc4", name: "Chop T4 Elder Tree", lv: 60, xp: 165, time: 4200, out: "log_t4", qty: 1, rare: { item: "rare_amber", chance: 100 } }
+    { id: "wc1", name: "Chop T1 Ash Tree", lv: 1, xp: 68, time: 2000, out: "log_t1", qty: 1, rare: { item: "rare_amber", chance: 220 } },
+    { id: "wc2", name: "Chop T2 Birch Tree", lv: 15, xp: 165, time: 2400, out: "log_t2", qty: 1, rare: { item: "rare_amber", chance: 180 } },
+    { id: "wc3", name: "Chop T3 Ironwood", lv: 35, xp: 390, time: 2800, out: "log_t3", qty: 1, rare: { item: "rare_amber", chance: 140 } },
+    { id: "wc4", name: "Chop T4 Elder Tree", lv: 60, xp: 860, time: 3200, out: "log_t4", qty: 1, rare: { item: "rare_amber", chance: 95 } }
   ],
   mining: [
-    { id: "mn1", name: "Mine T1 Rough Vein", lv: 1, xp: 28, time: 2600, out: "ore_t1", qty: 1, rare: { item: "rare_geode", chance: 250 } },
-    { id: "mn2", name: "Mine T2 Dense Vein", lv: 15, xp: 50, time: 3200, out: "ore_t2", qty: 1, rare: { item: "rare_geode", chance: 200 } },
-    { id: "mn3", name: "Mine T3 Cobalt Vein", lv: 35, xp: 95, time: 3800, out: "ore_t3", qty: 1, rare: { item: "rare_geode", chance: 150 } },
-    { id: "mn4", name: "Mine T4 Astral Vein", lv: 60, xp: 180, time: 4500, out: "ore_t4", qty: 1, rare: { item: "rare_geode", chance: 100 } }
+    { id: "mn1", name: "Mine T1 Rough Vein", lv: 1, xp: 72, time: 2100, out: "ore_t1", qty: 1, rare: { item: "rare_geode", chance: 220 } },
+    { id: "mn2", name: "Mine T2 Dense Vein", lv: 15, xp: 175, time: 2500, out: "ore_t2", qty: 1, rare: { item: "rare_geode", chance: 180 } },
+    { id: "mn3", name: "Mine T3 Cobalt Vein", lv: 35, xp: 410, time: 2900, out: "ore_t3", qty: 1, rare: { item: "rare_geode", chance: 140 } },
+    { id: "mn4", name: "Mine T4 Astral Vein", lv: 60, xp: 900, time: 3400, out: "ore_t4", qty: 1, rare: { item: "rare_geode", chance: 95 } }
   ],
   fishing: [
-    { id: "fs1", name: "Net T1 Minnows", lv: 1, xp: 22, time: 2400, out: "fish_raw_t1", qty: 1, rare: { item: "rare_bottle", chance: 250 } },
-    { id: "fs2", name: "Fly-Fish T2 Trout", lv: 15, xp: 48, time: 3000, out: "fish_raw_t2", qty: 1, rare: { item: "rare_bottle", chance: 200 } },
-    { id: "fs3", name: "Harpoon T3 Deep Tuna", lv: 35, xp: 90, time: 3600, out: "fish_raw_t3", qty: 1, rare: { item: "rare_bottle", chance: 150 } },
-    { id: "fs4", name: "Cage T4 Leviathan", lv: 60, xp: 175, time: 4400, out: "fish_raw_t4", qty: 1, rare: { item: "rare_bottle", chance: 100 } }
+    { id: "fs1", name: "Net T1 Minnows", lv: 1, xp: 64, time: 1900, out: "fish_raw_t1", qty: 1, rare: { item: "rare_bottle", chance: 220 } },
+    { id: "fs2", name: "Fly-Fish T2 Trout", lv: 15, xp: 170, time: 2400, out: "fish_raw_t2", qty: 1, rare: { item: "rare_bottle", chance: 180 } },
+    { id: "fs3", name: "Harpoon T3 Deep Tuna", lv: 35, xp: 395, time: 2800, out: "fish_raw_t3", qty: 1, rare: { item: "rare_bottle", chance: 140 } },
+    { id: "fs4", name: "Cage T4 Leviathan", lv: 60, xp: 880, time: 3300, out: "fish_raw_t4", qty: 1, rare: { item: "rare_bottle", chance: 95 } }
   ],
   cooking: [
-    { id: "ck1", name: "Cook T1 Minnow", lv: 1, xp: 30, time: 2000, req: { fish_raw_t1: 1 }, out: "food_t1", qty: 1 },
-    { id: "ck2", name: "Cook T2 Trout", lv: 15, xp: 60, time: 2200, req: { fish_raw_t2: 1 }, out: "food_t2", qty: 1 },
-    { id: "ck3", name: "Cook T3 Deep Tuna", lv: 35, xp: 110, time: 2500, req: { fish_raw_t3: 1 }, out: "food_t3", qty: 1 },
-    { id: "ck4", name: "Cook T4 Leviathan", lv: 60, xp: 210, time: 2800, req: { fish_raw_t4: 1 }, out: "food_t4", qty: 1 }
+    { id: "ck1", name: "Cook T1 Minnow", lv: 1, xp: 78, time: 1600, req: { fish_raw_t1: 1 }, out: "food_t1", qty: 1 },
+    { id: "ck2", name: "Cook T2 Trout", lv: 15, xp: 195, time: 1800, req: { fish_raw_t2: 1 }, out: "food_t2", qty: 1 },
+    { id: "ck3", name: "Cook T3 Deep Tuna", lv: 35, xp: 450, time: 2000, req: { fish_raw_t3: 1 }, out: "food_t3", qty: 1 },
+    { id: "ck4", name: "Cook T4 Leviathan", lv: 60, xp: 980, time: 2200, req: { fish_raw_t4: 1 }, out: "food_t4", qty: 1 }
   ],
   smithing: [
-    { id: "sm1", name: "Forge T1 Blade (3x T1 Ore)", lv: 1, xp: 45, time: 3000, req: { ore_t1: 3 }, out: "wep_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 220 } },
-    { id: "sm2", name: "Forge T1 Body (5x T1 Ore)", lv: 5, xp: 75, time: 3500, req: { ore_t1: 5 }, out: "body_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 200 } },
-    { id: "sm3", name: "Forge T1 Helm (3x T1 Ore)", lv: 7, xp: 55, time: 2800, req: { ore_t1: 3 }, out: "helm_t1", qty: 1 },
-    { id: "sm4", name: "Forge T1 Legs (4x T1 Ore)", lv: 9, xp: 65, time: 3200, req: { ore_t1: 4 }, out: "legs_t1", qty: 1 },
-    { id: "sm5", name: "Forge T1 Buckler (4x T1 Ore)", lv: 11, xp: 70, time: 3200, req: { ore_t1: 4 }, out: "off_shield_t1", qty: 1 },
-    { id: "sm6", name: "Forge T2 Briar Dirk (3x T2 Ore)", lv: 18, xp: 95, time: 3400, req: { ore_t2: 3 }, out: "wep_t2", qty: 1, rare: { item: "rare_anvil_charm", chance: 160 } },
-    { id: "sm7", name: "Forge T2 Briar Body (5x T2 Ore)", lv: 22, xp: 145, time: 3800, req: { ore_t2: 5 }, out: "body_t2", qty: 1 },
-    { id: "sm8", name: "Forge T3 Greatsword (4x T3 Ore)", lv: 38, xp: 190, time: 4000, req: { ore_t3: 4 }, out: "wep_t3", qty: 1 },
-    { id: "sm9", name: "Forge T3 Cobalt Body (6x T3 Ore)", lv: 42, xp: 275, time: 4500, req: { ore_t3: 6 }, out: "body_t3", qty: 1 },
-    { id: "sm10", name: "Forge T4 Astral Edge (5x T4 Ore)", lv: 62, xp: 380, time: 4800, req: { ore_t4: 5 }, out: "wep_t4", qty: 1 },
-    { id: "sm11", name: "Forge T4 Astral Body (8x T4 Ore)", lv: 66, xp: 540, time: 5200, req: { ore_t4: 8 }, out: "body_t4", qty: 1 }
+    { id: "sm1", name: "Forge T1 Blade (3x T1 Ore)", lv: 1, xp: 110, time: 2200, req: { ore_t1: 3 }, out: "wep_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 200 } },
+    { id: "sm2", name: "Forge T1 Body (5x T1 Ore)", lv: 5, xp: 165, time: 2600, req: { ore_t1: 5 }, out: "body_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 180 } },
+    { id: "sm3", name: "Forge T1 Helm (3x T1 Ore)", lv: 7, xp: 130, time: 2200, req: { ore_t1: 3 }, out: "helm_t1", qty: 1 },
+    { id: "sm4", name: "Forge T1 Legs (4x T1 Ore)", lv: 9, xp: 150, time: 2400, req: { ore_t1: 4 }, out: "legs_t1", qty: 1 },
+    { id: "sm5", name: "Forge T1 Buckler (4x T1 Ore)", lv: 11, xp: 160, time: 2400, req: { ore_t1: 4 }, out: "off_shield_t1", qty: 1 },
+    { id: "sm6", name: "Forge T2 Briar Dirk (3x T2 Ore)", lv: 18, xp: 280, time: 2600, req: { ore_t2: 3 }, out: "wep_t2", qty: 1, rare: { item: "rare_anvil_charm", chance: 150 } },
+    { id: "sm7", name: "Forge T2 Briar Body (5x T2 Ore)", lv: 22, xp: 390, time: 2900, req: { ore_t2: 5 }, out: "body_t2", qty: 1 },
+    { id: "sm8", name: "Forge T3 Greatsword (4x T3 Ore)", lv: 38, xp: 640, time: 3100, req: { ore_t3: 4 }, out: "wep_t3", qty: 1 },
+    { id: "sm9", name: "Forge T3 Cobalt Body (6x T3 Ore)", lv: 42, xp: 880, time: 3400, req: { ore_t3: 6 }, out: "body_t3", qty: 1 },
+    { id: "sm10", name: "Forge T4 Astral Edge (5x T4 Ore)", lv: 62, xp: 1450, time: 3600, req: { ore_t4: 5 }, out: "wep_t4", qty: 1 },
+    { id: "sm11", name: "Forge T4 Astral Body (8x T4 Ore)", lv: 66, xp: 1950, time: 3900, req: { ore_t4: 8 }, out: "body_t4", qty: 1 }
   ],
   alchemy: [
-    { id: "al1", name: "Brew Auto-Strike Tincture (2x T1 Log)", lv: 1, xp: 35, time: 2400, req: { log_t1: 2 }, out: "pot_auto", qty: 2 },
-    { id: "al2", name: "Brew Ironskin Tonic (2x T1 Ore)", lv: 8, xp: 45, time: 2600, req: { ore_t1: 2 }, out: "pot_def", qty: 2 },
-    { id: "al3", name: "Brew Skill-Burst Tincture (2x T2 Log)", lv: 20, xp: 85, time: 3000, req: { log_t2: 2 }, out: "pot_skill", qty: 2 },
-    { id: "al4", name: "Brew Precision Crit Elixir (2x T3 Log)", lv: 40, xp: 160, time: 3400, req: { log_t3: 2 }, out: "pot_crit", qty: 2 }
+    { id: "al1", name: "Brew Auto-Strike Tincture (2x T1 Log)", lv: 1, xp: 85, time: 1800, req: { log_t1: 2 }, out: "pot_auto", qty: 2 },
+    { id: "al2", name: "Brew Ironskin Tonic (2x T1 Ore)", lv: 8, xp: 115, time: 2000, req: { ore_t1: 2 }, out: "pot_def", qty: 2 },
+    { id: "al3", name: "Brew Skill-Burst Tincture (2x T2 Log)", lv: 20, xp: 255, time: 2300, req: { log_t2: 2 }, out: "pot_skill", qty: 2 },
+    { id: "al4", name: "Brew Precision Crit Elixir (2x T3 Log)", lv: 40, xp: 560, time: 2600, req: { log_t3: 2 }, out: "pot_crit", qty: 2 }
   ]
 };
 
 const MONSTERS = [
-  { id: "m1", name: "Bog Goblin Camp", lv: 1, hp: 24, maxHit: 3, def: 2, xp: 35, gold: [5, 14], icon: "👺",
+  { id: "m1", name: "Bog Goblin Camp", lv: 1, hp: 24, maxHit: 3, def: 2, xp: 95, gold: [12, 28], icon: "👺",
     drops: [{ item: "food_t1", chance: 3 }, { item: "pot_auto", chance: 5 }, { item: "wep_t1", chance: 10 }, { item: "helm_t1", chance: 11 }, { item: "body_t1", chance: 12 }, { item: "legs_t1", chance: 12 }, { item: "cape_t1", chance: 14 }, { item: "rare_ring_luck", chance: 128 }] },
-  { id: "m2", name: "Wolf's Lair", lv: 15, hp: 60, maxHit: 8, def: 12, xp: 85, gold: [18, 42], icon: "🐺",
+  { id: "m2", name: "Wolf's Lair", lv: 15, hp: 60, maxHit: 8, def: 12, xp: 230, gold: [35, 75], icon: "🐺",
     drops: [{ item: "ore_t2", chance: 3 }, { item: "pot_skill", chance: 5 }, { item: "wep_t2", chance: 12 }, { item: "off_wep_t2", chance: 13 }, { item: "helm_t2", chance: 13 }, { item: "body_t2", chance: 14 }, { item: "legs_t2", chance: 14 }, { item: "cape_t2", chance: 15 }, { item: "rare_ring_luck", chance: 96 }, { item: "rare_pet_imp", chance: 512 }] },
-  { id: "m3", name: "Cobalt Cavern", lv: 35, hp: 135, maxHit: 16, def: 28, xp: 195, gold: [45, 110], icon: "🪨",
+  { id: "m3", name: "Cobalt Cavern", lv: 35, hp: 135, maxHit: 16, def: 28, xp: 540, gold: [90, 195], icon: "🪨",
     drops: [{ item: "ore_t3", chance: 2 }, { item: "pot_crit", chance: 5 }, { item: "wep_t3", chance: 15 }, { item: "off_shield_t3", chance: 15 }, { item: "helm_t3", chance: 16 }, { item: "body_t3", chance: 16 }, { item: "legs_t3", chance: 16 }, { item: "cape_t3", chance: 17 }, { item: "rare_wep_t5", chance: 256 }, { item: "rare_pet_imp", chance: 400 }] },
-  { id: "m4", name: "Abyssal Rift", lv: 55, hp: 255, maxHit: 27, def: 48, xp: 410, gold: [120, 260], icon: "🌀",
+  { id: "m4", name: "Abyssal Rift", lv: 55, hp: 255, maxHit: 27, def: 48, xp: 1150, gold: [220, 480], icon: "🌀",
     drops: [{ item: "food_t3", chance: 2 }, { item: "body_t4", chance: 18 }, { item: "rare_wep_t5", chance: 128 }, { item: "rare_wep_t6", chance: 1000 }] },
-  { id: "m5", name: "Aether Sanctum", lv: 75, hp: 480, maxHit: 42, def: 75, xp: 850, gold: [300, 650], icon: "🐉",
+  { id: "m5", name: "Aether Sanctum", lv: 75, hp: 480, maxHit: 42, def: 75, xp: 2450, gold: [550, 1200], icon: "🐉",
     drops: [{ item: "ore_t4", chance: 2 }, { item: "rare_wep_t6", chance: 256 }, { item: "rare_pet_drake", chance: 1000 }] }
 ];
 
@@ -307,24 +312,24 @@ const QUESTS = [
   {
     id: "q3", title: "Angler's Provision",
     desc: "Reach Level 15 Fishing and hold 25 Cooked T2 Trout in your bag.",
-    check: s => getLevel(s.skills.fishing) >= 15 && (s.bank.food_t2 || 0) >= 25,
-    progress: s => `Fishing Lv: ${Math.min(15, getLevel(s.skills.fishing))}/15 • T2 Trout: ${Math.min(25, s.bank.food_t2||0)}/25`,
+    check: s => getLevel(s.skills.fishing, MAX_SKILL_LEVEL) >= 15 && (s.bank.food_t2 || 0) >= 25,
+    progress: s => `Fishing Lv: ${Math.min(15, getLevel(s.skills.fishing, MAX_SKILL_LEVEL))}/15 • T2 Trout: ${Math.min(25, s.bank.food_t2||0)}/25`,
     rewardText: "+1,200 Gold & +15 Skill-Burst Tinctures",
     claim: s => { s.gold += 1200; addItem("pot_skill", 15, true); }
   },
   {
     id: "q4", title: "Wolf's Lair Grinder",
     desc: "Defeat 40 enemies at Wolf's Lair and reach Total Level 95.",
-    check: s => (s.kills.m2 || 0) >= 40 && Object.values(s.skills).reduce((a,b)=>a+getLevel(b),0) >= 95,
-    progress: s => `Wolf's Lair: ${Math.min(40, s.kills.m2||0)}/40 • Total Lv: ${Math.min(95, Object.values(s.skills).reduce((a,b)=>a+getLevel(b),0))}/95`,
+    check: s => (s.kills.m2 || 0) >= 40 && getTotalLevels() >= 95,
+    progress: s => `Wolf's Lair: ${Math.min(40, s.kills.m2||0)}/40 • Total Lv: ${Math.min(95, getTotalLevels())}/95`,
     rewardText: "+3,500 Gold & Rare Tier 2 Briar Dirk",
     claim: s => { s.gold += 3500; grantGearDrop("wep_t2", true, "Rare"); }
   },
   {
     id: "q5", title: "Cobalt Ascension",
     desc: "Reach Level 35 Mining and obtain a Tier 3 Cobalt Greatsword.",
-    check: s => getLevel(s.skills.mining) >= 35 && s.gearBag.some(g => g.baseId === "wep_t3"),
-    progress: s => `Mining Lv: ${Math.min(35, getLevel(s.skills.mining))}/35 • T3 Greatsword: ${s.gearBag.some(g => g.baseId === "wep_t3") ? 1 : 0}/1`,
+    check: s => getLevel(s.skills.mining, MAX_SKILL_LEVEL) >= 35 && s.gearBag.some(g => g.baseId === "wep_t3"),
+    progress: s => `Mining Lv: ${Math.min(35, getLevel(s.skills.mining, MAX_SKILL_LEVEL))}/35 • T3 Greatsword: ${s.gearBag.some(g => g.baseId === "wep_t3") ? 1 : 0}/1`,
     rewardText: "+10,000 Gold & +250 Arcane Dust",
     claim: s => { s.gold += 10000; s.dust += 250; }
   }
@@ -350,6 +355,9 @@ const DEFAULT_EQUIPPED = {
   Helm: null, Body: null, Legs: null, Weapon: null, Offhand: null, Cape: null, Accessory: null
 };
 
+const SKILL_KEYS = ["woodcutting", "mining", "fishing", "cooking", "smithing", "alchemy"];
+const COMBAT_SKILL_KEYS = ["hp", "atk", "def", "range", "mage"];
+
 const DEFAULT_STATE = {
   playerName: "Griffin",
   gold: 25,
@@ -372,7 +380,7 @@ const DEFAULT_STATE = {
   completedQuests: [],
   chatLog: [
     { user: "System", text: "Welcome to RuneIdle! Active players earn +15% XP across all skills.", sys: true },
-    { user: "Vexil", text: "Equipping 2 matching set pieces at Total Lv.60+ unlocks the Hybrid Rank Buff!", sys: false }
+    { user: "Vexil", text: "Combat cap is 250 and Skills cap at 120 — grind fast and hit that 2-Set Hybrid buff!", sys: false }
   ],
   marketListings: cloneData(INITIAL_MARKET),
   currentTask: null,
@@ -388,6 +396,18 @@ let selectedSkill = "woodcutting";
 let actionTimer = 0;
 let combatTurn = 0;
 let combatState = { monsterHp: 0, playerHp: 100, maxPlayerHp: 100, lastLog: "" };
+
+function getSkillLv(key) {
+  return getLevel(state.skills[key], MAX_SKILL_LEVEL);
+}
+function getCombatLv(key) {
+  return getLevel(state.skills[key], MAX_COMBAT_LEVEL);
+}
+function getTotalLevels() {
+  const sLv = SKILL_KEYS.reduce((sum, k) => sum + getSkillLv(k), 0);
+  const cLv = COMBAT_SKILL_KEYS.reduce((sum, k) => sum + getCombatLv(k), 0);
+  return sLv + cLv;
+}
 
 function isGearBase(id) {
   return GEAR_SLOTS.some(s => s.id === ITEMS[id]?.cat);
@@ -446,7 +466,7 @@ function upgradeBankTab(tabId) {
 }
 
 function getHybridSetBuff() {
-  const totalLv = Object.values(state.skills || {}).reduce((s, xp) => s + getLevel(xp), 0);
+  const totalLv = getTotalLevels();
   const setCounts = {};
   for (const slot of GEAR_SLOTS) {
     const uid = state.equippedUid?.[slot.id];
@@ -646,11 +666,11 @@ function getActivePotion() {
 }
 
 function getPlayerStats() {
-  const hpLv = getLevel(state.skills.hp);
-  const atkLv = getLevel(state.skills.atk);
-  const defLv = getLevel(state.skills.def);
-  const rngLv = getLevel(state.skills.range);
-  const magLv = getLevel(state.skills.mage);
+  const hpLv = getCombatLv("hp");
+  const atkLv = getCombatLv("atk");
+  const defLv = getCombatLv("def");
+  const rngLv = getCombatLv("range");
+  const magLv = getCombatLv("mage");
 
   let styleOffLv = atkLv;
   if (state.combatMode === "range") styleOffLv = rngLv;
@@ -819,10 +839,10 @@ function processOfflineProgress() {
       if (loops > 0) for (const [reqId, reqQty] of Object.entries(act.req)) state.bank[reqId] -= loops * reqQty;
     }
     if (loops > 0) {
-      const oldLv = getLevel(state.skills[state.currentTask.skill]);
+      const oldLv = getSkillLv(state.currentTask.skill);
       const xpGain = loops * act.xp;
       state.skills[state.currentTask.skill] = (state.skills[state.currentTask.skill] || 0) + xpGain;
-      const newLv = getLevel(state.skills[state.currentTask.skill]);
+      const newLv = getSkillLv(state.currentTask.skill);
       addItem(act.out, loops * act.qty, true);
       summary.push(`<div>✅ Completed <b>${loops.toLocaleString()}x</b> ${act.name}</div>`);
       summary.push(`<div>📈 Gained <b class="text-emerald-400">+${xpGain.toLocaleString()} XP</b> in ${state.currentTask.skill}${newLv > oldLv ? ` (Lv.${oldLv} → <b>Lv.${newLv}</b>!)` : ""}</div>`);
@@ -837,10 +857,10 @@ function processOfflineProgress() {
     const stats = getPlayerStats();
     const hitChance = Math.min(0.95, Math.max(0.35, stats.accuracy / (stats.accuracy + mon.def)));
     const avgRoundDmg = ((stats.autoMaxHit * 0.66 + stats.skillMaxHit * 0.34) * 0.55) * hitChance;
-    const killTimeSec = Math.max(3, Math.ceil(mon.hp / Math.max(1, avgRoundDmg / 1.8)) + 1.0);
+    const killTimeSec = Math.max(2, Math.ceil(mon.hp / Math.max(1, avgRoundDmg / 1.2)) + 0.8);
 
     const monHitChance = Math.min(0.85, Math.max(0.15, (mon.lv + 10) / (mon.lv + 10 + stats.defense)));
-    const avgDmgPerKill = Math.max(0, (killTimeSec / 1.8) * (mon.maxHit * 0.5 * monHitChance));
+    const avgDmgPerKill = Math.max(0, (killTimeSec / 1.2) * (mon.maxHit * 0.5 * monHitChance));
 
     let maxKills = Math.floor((elapsedMs / 1000) / killTimeSec);
     const foodId = state.selectedFood;
@@ -914,10 +934,10 @@ setInterval(() => {
     if (actionTimer >= act.time) {
       actionTimer = 0;
       if (act.req) for (const [k, v] of Object.entries(act.req)) state.bank[k] -= v;
-      const oldLv = getLevel(state.skills[state.currentTask.skill]);
+      const oldLv = getSkillLv(state.currentTask.skill);
       state.skills[state.currentTask.skill] = (state.skills[state.currentTask.skill] || 0) + effectiveXp;
-      const newLv = getLevel(state.skills[state.currentTask.skill]);
-      if (newLv > oldLv) showBanner(`🎉 LEVEL UP! ${state.currentTask.skill.toUpperCase()} is now Level ${newLv}!`);
+      const newLv = getSkillLv(state.currentTask.skill);
+      if (newLv > oldLv) showBanner(`🎉 LEVEL UP! ${state.currentTask.skill.toUpperCase()} is now Level ${newLv}/${MAX_SKILL_LEVEL}!`);
       addItem(act.out, act.qty);
       if (act.rare && Math.random() < 1 / act.rare.chance) addItem(act.rare.item, 1);
       updateHeader();
@@ -932,7 +952,7 @@ setInterval(() => {
     if (combatState.monsterHp <= 0) combatState.monsterHp = mon.hp;
 
     actionTimer += 100;
-    const roundTime = 1800;
+    const roundTime = 1200;
     const effectiveXp = Math.round(mon.xp * xpMult);
     document.getElementById("action-progress").style.width = Math.min(100, (actionTimer / roundTime) * 100) + "%";
     document.getElementById("action-label").textContent = `${mon.name} (${combatState.monsterHp}/${mon.hp} HP)`;
@@ -1116,8 +1136,7 @@ function switchTab(tab) {
 function updateHeader() {
   document.getElementById("gold-display").textContent = (state.gold || 0).toLocaleString();
   document.getElementById("dust-display").textContent = (state.dust || 0).toLocaleString();
-  const total = Object.values(state.skills || {}).reduce((s, xp) => s + getLevel(xp), 0);
-  document.getElementById("total-lv-display").textContent = total;
+  document.getElementById("total-lv-display").textContent = getTotalLevels().toLocaleString();
 }
 
 function renderGearCard(g) {
@@ -1166,15 +1185,15 @@ function render() {
       ];
       if (!SKILL_ACTIONS[selectedSkill]) selectedSkill = "woodcutting";
       const xp = state.skills[selectedSkill] || 0;
-      const lv = getLevel(xp);
+      const lv = getSkillLv(selectedSkill);
       const curFloor = XP_TABLE[lv];
-      const nextXp = lv < 99 ? XP_TABLE[lv + 1] : xp;
-      const lvPct = lv >= 99 ? 100 : Math.min(100, Math.max(0, ((xp - curFloor) / Math.max(1, nextXp - curFloor)) * 100));
+      const nextXp = lv < MAX_SKILL_LEVEL ? XP_TABLE[lv + 1] : xp;
+      const lvPct = lv >= MAX_SKILL_LEVEL ? 100 : Math.min(100, Math.max(0, ((xp - curFloor) / Math.max(1, nextXp - curFloor)) * 100));
 
       root.innerHTML = `
         <div class="grid grid-cols-3 gap-1.5">
           ${skillMeta.map(s => {
-            const slv = getLevel(state.skills[s.id]);
+            const slv = getSkillLv(s.id);
             const active = selectedSkill === s.id;
             return `<button onclick="selectedSkill='${s.id}';render()" class="osrs-panel rounded-xl py-2 px-2 flex items-center justify-between ${active ? 'border-amber-400 bg-amber-500/10' : ''}">
               <span class="text-xs font-medium text-slate-200">${s.icon} ${s.label}</span>
@@ -1186,7 +1205,7 @@ function render() {
         <div class="osrs-panel rounded-xl p-3 space-y-2">
           <div class="flex justify-between items-center">
             <div>
-              <div class="text-sm font-bold capitalize text-amber-300">${selectedSkill} — Level ${lv}</div>
+              <div class="text-sm font-bold capitalize text-amber-300">${selectedSkill} — Level ${lv}/${MAX_SKILL_LEVEL}</div>
               <div class="text-[11px] text-slate-400">XP: ${xp.toLocaleString()} / ${nextXp.toLocaleString()} (${lvPct.toFixed(0)}%)</div>
             </div>
             ${state.currentTask ? `<button onclick="stopTask()" class="px-3 py-1.5 rounded-lg bg-rose-600/80 text-xs font-bold">Stop</button>` : ""}
@@ -1241,16 +1260,16 @@ function render() {
           </div>
           ${activeMon
             ? `<button onclick="stopTask()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-[11px] text-slate-200 font-semibold">Return to Town</button>`
-            : `<span class="text-[11px] text-emerald-400 font-semibold">Safe Zone</span>`}
+            : `<span class="text-[11px] text-emerald-400 font-semibold">Cap: Lv.${MAX_COMBAT_LEVEL}</span>`}
         </div>
 
         <!-- 5 COMBAT SKILLS BAR -->
         <div class="grid grid-cols-5 gap-1.5 text-center">
-          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">❤️ HP</div><div class="text-xs font-bold text-rose-400">Lv.${getLevel(state.skills.hp)}</div></div>
-          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">⚔️ Atk</div><div class="text-xs font-bold text-amber-400">Lv.${getLevel(state.skills.atk)}</div></div>
-          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🛡️ Def</div><div class="text-xs font-bold text-emerald-400">Lv.${getLevel(state.skills.def)}</div></div>
-          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🏹 Rng</div><div class="text-xs font-bold text-sky-400">Lv.${getLevel(state.skills.range)}</div></div>
-          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🔮 Mag</div><div class="text-xs font-bold text-purple-400">Lv.${getLevel(state.skills.mage)}</div></div>
+          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">❤️ HP</div><div class="text-xs font-bold text-rose-400">Lv.${getCombatLv("hp")}</div></div>
+          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">⚔️ Atk</div><div class="text-xs font-bold text-amber-400">Lv.${getCombatLv("atk")}</div></div>
+          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🛡️ Def</div><div class="text-xs font-bold text-emerald-400">Lv.${getCombatLv("def")}</div></div>
+          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🏹 Rng</div><div class="text-xs font-bold text-sky-400">Lv.${getCombatLv("range")}</div></div>
+          <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🔮 Mag</div><div class="text-xs font-bold text-purple-400">Lv.${getCombatLv("mage")}</div></div>
         </div>
 
         <!-- STYLE SWITCHER (MELEE / RANGED / MAGIC ONLY) + 2-SET HYBRID RANK BUFF -->
@@ -1498,18 +1517,18 @@ function render() {
     }
 
     else if (currentTab === "social") {
-      const myTotal = Object.values(state.skills || {}).reduce((s, xp) => s + getLevel(xp), 0);
+      const myTotal = getTotalLevels();
       const modeObj = COMBAT_MODES[state.combatMode] || COMBAT_MODES.melee;
       const allPlayers = [
         {
           name: `${state.playerName} (You)`,
           mode: modeObj.name,
           totalLv: myTotal,
-          atk: getLevel(state.skills.atk),
-          range: getLevel(state.skills.range),
-          mage: getLevel(state.skills.mage),
-          def: getLevel(state.skills.def),
-          hp: getLevel(state.skills.hp),
+          atk: getCombatLv("atk"),
+          range: getCombatLv("range"),
+          mage: getCombatLv("mage"),
+          def: getCombatLv("def"),
+          hp: getCombatLv("hp"),
           isMe: true
         },
         ...NPC_PLAYERS
