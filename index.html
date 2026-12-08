@@ -367,6 +367,8 @@ function createInitialBots() {
       gold: 120 + i * 28,
       kills: i * 3,
       supplies: 25 + (i % 20),
+      bag: {},
+      gearBag: [],
       skills
     };
   });
@@ -415,7 +417,6 @@ let botErrors = [];
 let tab = "combat";
 let tickMs = 0;
 let turnCount = 0;
-let mobHp = 32;
 let playerHp = 100;
 let pulseTimer = 0;
 let oreFloats = [];
@@ -438,6 +439,7 @@ const friendlyEntities = [
 ];
 
 function makeStationaryMobs() {
+  const camp = MAP_NODES.find(c => c.id === state.campId && !c.isTown && c.hp > 1) || MAP_NODES[1];
   const list = [];
   const coords = [
     [655, 475, true], [745, 505, true], [630, 575, false],
@@ -448,10 +450,16 @@ function makeStationaryMobs() {
     [685, 735, false], [945, 735, false], [1195, 715, false]
   ];
   coords.forEach(([x, y, main], idx) => {
+    const maxHp = main ? camp.hp : Math.max(18, Math.round(camp.hp * 0.78));
+    const initHp = idx === 0 ? maxHp : Math.max(6, Math.round(maxHp * (0.65 + ((idx * 17) % 30) / 100)));
     list.push({
+      id: "mob_" + idx,
       x, y, main,
-      hpRatio: idx === 0 ? 1 : (0.65 + ((idx * 17) % 30) / 100),
-      bars: main ? 5 : 3
+      hp: initHp,
+      maxHp,
+      hpRatio: initHp / Math.max(1, maxHp),
+      bars: main ? 5 : 3,
+      contributors: {}
     });
   });
   return list;
@@ -819,6 +827,14 @@ function totalLv() {
   return totalLvFromSkills(state.skills);
 }
 
+function getCombatLevelForSkills(skillsObj, styleKey = "melee") {
+  const offKey = styleKey === "range" ? "range" : styleKey === "mage" ? "mage" : "atk";
+  const offLv = lvFromXp(skillsObj[offKey] || 0, MAX_COMBAT_LV);
+  const hpLv = lvFromXp(skillsObj.hp || 0, MAX_COMBAT_LV);
+  const defLv = lvFromXp(skillsObj.def || 0, MAX_COMBAT_LV);
+  return Math.max(1, Math.round((offLv * 1.2 + hpLv * 0.6 + defLv * 0.4) / 2.2));
+}
+
 function stats() {
   const hpLv = lvFromXp(state.skills.hp);
   const atkKey = state.style === "range" ? "range" : state.style === "mage" ? "mage" : "atk";
@@ -916,8 +932,106 @@ function logBotError(botName, msg) {
   if (botErrors.length > 60) botErrors.pop();
 }
 
+function awardItemToActor(actor, itemId, qty = 1, isPlayer = false) {
+  const it = ITEMS[itemId];
+  if (!it) return;
+  if (isPlayer) {
+    addLoot(itemId, qty);
+    return;
+  }
+  actor.bag = actor.bag || {};
+  if (GEAR_SLOTS.includes(it.cat)) {
+    actor.gearBag = actor.gearBag || [];
+    actor.gearBag.push({ uid: "bg_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), baseId: itemId, rarity: "Common", plus: 0 });
+  } else {
+    actor.bag[itemId] = (actor.bag[itemId] || 0) + qty;
+  }
+}
+
+function computeDropChanceMultiplier(dmgDealt, totalMobDmg, hitterLv, mobLv, worldId) {
+  const safeTotal = Math.max(1, totalMobDmg);
+  const dmgShare = Math.max(0.05, Math.min(1, dmgDealt / safeTotal));
+  const dmgBonusMult = 0.88 + dmgShare * 0.34;
+
+  let overLvMult = 1.0;
+  if (worldId === "map1") {
+    const lvDiff = hitterLv - mobLv;
+    if (lvDiff > 15) {
+      if (lvDiff <= 20) {
+        overLvMult = 1 - ((lvDiff - 15) / 5) * 0.25;
+      } else {
+        const extra = Math.min(25, lvDiff - 20);
+        overLvMult = Math.max(0.45, 0.75 - extra * 0.012);
+      }
+    }
+  }
+  return dmgBonusMult * overLvMult;
+}
+
+function resolveMobKillDrops(mobObj, camp) {
+  if (!mobObj || !camp || !camp.drops || camp.drops.length === 0) return [];
+  const contributors = Object.values(mobObj.contributors || {});
+  if (contributors.length === 0) return [];
+
+  const totalDmg = contributors.reduce((sum, c) => sum + (c.dmg || 0), 0);
+  const mobLv = mobObj.main ? camp.mobLv : camp.sideLv;
+  const playerDrops = [];
+
+  for (const c of contributors) {
+    const mult = computeDropChanceMultiplier(c.dmg || 0, totalDmg, c.lv || 1, mobLv || 1, state.worldId);
+    for (const d of camp.drops) {
+      const baseChance = 1 / Math.max(1, d.c);
+      const finalChance = Math.min(0.95, baseChance * mult);
+      if (Math.random() < finalChance) {
+        awardItemToActor(c.actor, d.item, 1, c.isPlayer);
+        if (c.isPlayer) {
+          playerDrops.push(d.item);
+        }
+      }
+    }
+  }
+
+  if (playerDrops.length > 0) {
+    const names = playerDrops.map(id => `${ITEMS[id]?.icon || ""} ${ITEMS[id]?.name || id}`).join(", ");
+    banner(`🎁 Drop Roll Won: ${names}`);
+  }
+  return playerDrops;
+}
+
+function recordMobHit(mobObj, camp, actor, isPlayer, lv, dmg) {
+  if (!mobObj) return;
+  const actualDmg = Math.max(1, Math.round(dmg));
+  mobObj.hp = Math.max(0, (mobObj.hp ?? mobObj.maxHp ?? camp.hp) - actualDmg);
+  mobObj.hpRatio = mobObj.hp / Math.max(1, mobObj.maxHp || camp.hp);
+
+  if (!mobObj.contributors[actor.id]) {
+    mobObj.contributors[actor.id] = { id: actor.id, actor, isPlayer, lv: lv || 1, dmg: 0 };
+  }
+  mobObj.contributors[actor.id].dmg += actualDmg;
+  mobObj.contributors[actor.id].lv = lv || mobObj.contributors[actor.id].lv;
+
+  addDmgFloat(
+    mobObj.x + ((Math.random() - 0.5) * 14),
+    mobObj.y - 24,
+    isPlayer ? `-${actualDmg}` : `${actor.name.slice(0, 6)} -${actualDmg}`,
+    isPlayer ? "#fef08a" : "#93c5fd"
+  );
+
+  if (mobObj.hp <= 0) {
+    resolveMobKillDrops(mobObj, camp);
+    const resetHp = mobObj.maxHp || camp.hp || 32;
+    mobObj.hp = resetHp;
+    mobObj.hpRatio = 1;
+    mobObj.contributors = {};
+    return true;
+  }
+  return false;
+}
+
 function advanceBots(elapsedMs = 100) {
   const sec = elapsedMs / 1000;
+  const camp = MAP_NODES.find(c => c.id === state.campId && !c.isTown && c.hp > 1) || MAP_NODES[1];
+
   for (const b of bots) {
     try {
       b.moveAngle = (b.moveAngle || 0) + sec * 0.45;
@@ -946,6 +1060,14 @@ function advanceBots(elapsedMs = 100) {
         b.gold += sec * 1.4;
         if (Math.random() < sec * 0.12) b.kills += 1;
         if (Math.random() < sec * 0.08) b.supplies = Math.max(0, b.supplies - 1);
+
+        const nearbyMob = mobs.find(m => Math.hypot(m.x - b.x, m.y - b.y) <= 145);
+        if (nearbyMob && Math.random() < sec * 0.85) {
+          const bOffLv = lvFromXp(b.skills[k] || 0, MAX_COMBAT_LV);
+          const botHit = Math.max(1, Math.round(2 + bOffLv * 0.45 + Math.random() * 4));
+          const botLv = getCombatLevelForSkills(b.skills, b.role.style);
+          recordMobHit(nearbyMob, camp, b, false, botLv, botHit);
+        }
       } else {
         const sk = b.role.skill;
         const xpGain = sec * 5.8;
@@ -1058,8 +1180,10 @@ function processOfflineIdle(now = Date.now()) {
             remFood -= take;
           }
 
+          const playerLv = getCombatLevelForSkills(state.skills, state.style);
+          const afkMult = computeDropChanceMultiplier(camp.hp, camp.hp, playerLv, camp.mobLv || 1, state.worldId);
           for (const d of camp.drops) {
-            const expected = Math.floor(killsGained / d.c);
+            const expected = Math.floor((killsGained * afkMult) / d.c);
             if (expected > 0) recordItem(d.item, expected);
           }
         }
@@ -1372,7 +1496,7 @@ function drawArena() {
 
     const inCircle = Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 18;
     const isLocked = idx === activeMobIdx;
-    const ratio = isLocked ? Math.max(0, mobHp / Math.max(1, camp.hp)) : m.hpRatio;
+    const ratio = Math.max(0, Math.min(1, (m.hp ?? m.maxHp ?? camp.hp) / Math.max(1, m.maxHp || camp.hp)));
 
     ctx.beginPath();
     ctx.ellipse(m.x, m.y + 10, 16, 8, 0, 0, Math.PI * 2);
@@ -1517,25 +1641,20 @@ function stepTick() {
         ? Math.round((Math.floor(Math.random() * st.skillMax) + 4) * (isCrit ? 1.75 : 1))
         : Math.round((Math.floor(Math.random() * st.autoMax) + 2) * (isCrit ? 1.5 : 1));
 
-      let totalDmgDealt = 0;
-      targets.forEach((tMob, idx) => {
-        const hit = Math.max(1, baseHit);
-        totalDmgDealt += hit;
-        tMob.hpRatio = Math.max(0.08, tMob.hpRatio - Math.min(0.35, hit / Math.max(12, camp.hp)));
-        addDmgFloat(
-          tMob.x + ((idx - 1) * 8),
-          tMob.y - 24,
-          isCrit ? `CRIT -${hit}!` : `-${hit}`,
-          isCrit ? "#fb923c" : "#fef08a"
-        );
+      const playerActor = { id: "player_main", name: state.name };
+      const playerLv = getCombatLevelForSkills(state.skills, state.style);
+      let killedCount = 0;
+
+      targets.forEach(tMob => {
+        const hit = Math.max(1, Math.round(baseHit * (isCrit ? 1.15 : 1)));
+        const died = recordMobHit(tMob, camp, playerActor, true, playerLv, hit);
+        if (died) killedCount++;
       });
 
-      mobHp = Math.max(0, mobHp - totalDmgDealt);
-
-      if (mobHp <= 0) {
-        state.totalKills += targets.length;
-        const xpGain = Math.round(camp.xp * mult * targets.length);
-        const gGain = (camp.gold[0] + Math.floor(Math.random() * (camp.gold[1] - camp.gold[0] + 1))) * targets.length;
+      if (killedCount > 0) {
+        state.totalKills += killedCount;
+        const xpGain = Math.round(camp.xp * mult * killedCount);
+        const gGain = (camp.gold[0] + Math.floor(Math.random() * (camp.gold[1] - camp.gold[0] + 1))) * killedCount;
         state.gold += gGain;
         const offKey = STYLES[state.style]?.xpKey || "atk";
         state.skills[offKey] = (state.skills[offKey] || 0) + xpGain;
@@ -1543,19 +1662,13 @@ function stepTick() {
         if (state.trainDef) state.skills.def = (state.skills.def || 0) + Math.round(xpGain * 0.35);
 
         if (state.slayerTask?.campId === camp.id) {
-          state.slayerTask.rem = Math.max(0, state.slayerTask.rem - targets.length);
+          state.slayerTask.rem = Math.max(0, state.slayerTask.rem - killedCount);
           if (state.slayerTask.rem <= 0) {
             state.slayerPts = (state.slayerPts || 0) + 8;
             state.slayerTask = null;
             banner("💀 Slayer Task Complete! +8 Slayer Pts");
           }
         }
-
-        for (const d of camp.drops) {
-          if (Math.random() < 1 / d.c) addLoot(d.item, 1);
-        }
-        mobHp = Math.max(10, camp.hp);
-        targets.forEach(tMob => { tMob.hpRatio = 1; });
         inventoryOrSkillChanged = true;
       } else {
         const mDmg = Math.max(1, Math.floor(Math.random() * camp.maxHit) + 1 - Math.floor(st.def * 0.15));
@@ -1704,7 +1817,10 @@ function panToZoneNode(id) {
   if (id === "tree_grove") return panToGatheringSpot("woodcutting");
   const node = MAP_NODES.find(n => n.id === id) || MAP_NODES[1];
   state.campId = node.id;
-  if (!node.isTown && node.hp > 1) mobHp = Math.max(10, node.hp);
+  if (!node.isTown && node.hp > 1) {
+    mobs = makeStationaryMobs();
+    activeMobIdx = 0;
+  }
   panCameraToWorld((node.x / 100) * WORLD_W, (node.y / 100) * WORLD_H, node.name);
 }
 
@@ -1719,6 +1835,8 @@ function travelToWorldMap(worldId) {
   state.campId = worldId === "map1" ? "t1_camp" : "town";
   px = worldId === "map1" ? 680 : w.townSpawn.x;
   py = worldId === "map1" ? 520 : w.townSpawn.y;
+  mobs = makeStationaryMobs();
+  activeMobIdx = 0;
   freeCam = false;
   walkGoal = null;
   pendingTap = null;
