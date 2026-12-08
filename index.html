@@ -76,4 +76,1330 @@
     <button onclick="switchTab('skills')" id="nav-skills" class="py-2.5 flex flex-col items-center gap-0.5 text-amber-400">
       <span class="text-base">🪓</span><span>Skills</span>
     </button>
-    <button onclick="switchTab('combat')" id="nav-combat" class="py-2.5 flex flex-col items-center gap-0.5
+    <button onclick="switchTab('combat')" id="nav-combat" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">⚔️</span><span>Combat</span>
+    </button>
+    <button onclick="switchTab('quests')" id="nav-quests" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">📜</span><span>Quests</span>
+    </button>
+    <button onclick="switchTab('bank')" id="nav-bank" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">🎒</span><span>Gear/Bag</span>
+    </button>
+    <button onclick="switchTab('collog')" id="nav-collog" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">🏆</span><span>Log</span>
+    </button>
+    <button onclick="switchTab('social')" id="nav-social" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">🌐</span><span>MMO</span>
+    </button>
+  </nav>
+
+<script>
+// ==================== 1. OSRS XP TABLE (1-99) ====================
+const XP_TABLE = [0, 0];
+let acc = 0;
+for (let lv = 1; lv < 99; lv++) {
+  acc += Math.floor(lv + 300 * Math.pow(2, lv / 7));
+  XP_TABLE.push(Math.floor(acc / 4));
+}
+function getLevel(xp) {
+  for (let lv = 99; lv >= 1; lv--) if (xp >= XP_TABLE[lv]) return lv;
+  return 1;
+}
+
+const ACTIVE_XP_MULT = 1.15;
+
+// ==================== 2. COMBAT STYLES (MELEE / RANGE / MAGIC / HYBRID) ====================
+const COMBAT_MODES = {
+  melee: {
+    id: "melee", name: "Melee", icon: "⚔️", skillLabel: "Cleave",
+    desc: "Trains Attack (+HP). Strong auto-swings & frontline defense.",
+    autoMult: 1.15, skillMult: 1.15, critBonus: 5, defMult: 1.15
+  },
+  range: {
+    id: "range", name: "Ranged", icon: "🏹", skillLabel: "Volley",
+    desc: "Trains Ranged (+HP). High crit chance & fast precision shots.",
+    autoMult: 1.2, skillMult: 1.05, critBonus: 14, defMult: 0.95
+  },
+  mage: {
+    id: "mage", name: "Magic", icon: "🔮", skillLabel: "Arcane Bolt",
+    desc: "Trains Magic (+HP). Heavy spell burst & skill crit damage.",
+    autoMult: 0.9, skillMult: 1.4, critBonus: 6, defMult: 0.95
+  },
+  hybrid: {
+    id: "hybrid", name: "Hybrid", icon: "🔀", skillLabel: "Tri-Burst",
+    desc: "Blends Attack + Ranged + Magic & splits XP across all 3 (+HP).",
+    autoMult: 1.1, skillMult: 1.25, critBonus: 10, defMult: 1.05
+  }
+};
+
+const RARITIES = [
+  { id: "Common", color: "text-slate-300", border: "border-slate-700", mult: 1.0, stats: 1, dust: 3, weight: 58 },
+  { id: "Uncommon", color: "text-emerald-400", border: "border-emerald-600/60", mult: 1.2, stats: 2, dust: 8, weight: 27 },
+  { id: "Rare", color: "text-sky-400", border: "border-sky-500/70", mult: 1.45, stats: 2, dust: 20, weight: 11 },
+  { id: "Epic", color: "text-purple-400", border: "border-purple-500/80", mult: 1.8, stats: 3, dust: 50, weight: 4 }
+];
+const RARITY_RANK = { Common: 1, Uncommon: 2, Rare: 3, Epic: 4 };
+
+const SUBSTAT_POOL = [
+  { key: "autoDmg", label: "Auto Dmg", min: 4, max: 14, suffix: "%" },
+  { key: "skillDmg", label: "Skill Dmg", min: 5, max: 18, suffix: "%" },
+  { key: "critChance", label: "Crit Chance", min: 2, max: 8, suffix: "%" },
+  { key: "critDmg", label: "Crit Dmg", min: 8, max: 25, suffix: "%" },
+  { key: "skillCritDmg", label: "Skill Crit Dmg", min: 10, max: 30, suffix: "%" },
+  { key: "precision", label: "Precision", min: 3, max: 12, suffix: "" }
+];
+
+// ==================== 3. ITEMS, POTIONS, SKILLS, MONSTERS & QUESTS ====================
+const ITEMS = {
+  log_t1: { name: "T1 Ash Log", icon: "🪵", cat: "Resource", val: 5 },
+  log_t2: { name: "T2 Birch Log", icon: "🪵", cat: "Resource", val: 14 },
+  log_t3: { name: "T3 Ironwood Log", icon: "🪵", cat: "Resource", val: 32 },
+  log_t4: { name: "T4 Elder Log", icon: "🪵", cat: "Resource", val: 75 },
+
+  ore_t1: { name: "T1 Rough Ore", icon: "🪨", cat: "Resource", val: 6 },
+  ore_t2: { name: "T2 Dense Ore", icon: "🪨", cat: "Resource", val: 16 },
+  ore_t3: { name: "T3 Cobalt Ore", icon: "🔷", cat: "Resource", val: 40 },
+  ore_t4: { name: "T4 Astral Ore", icon: "💠", cat: "Resource", val: 95 },
+
+  fish_raw_t1: { name: "Raw T1 Minnow", icon: "🐟", cat: "Resource", val: 4 },
+  fish_raw_t2: { name: "Raw T2 River Trout", icon: "🐟", cat: "Resource", val: 12 },
+  fish_raw_t3: { name: "Raw T3 Deep Tuna", icon: "🐠", cat: "Resource", val: 30 },
+  fish_raw_t4: { name: "Raw T4 Leviathan", icon: "🐋", cat: "Resource", val: 80 },
+
+  food_t1: { name: "Cooked T1 Minnow", icon: "🍖", cat: "Food", heal: 8, val: 10 },
+  food_t2: { name: "Cooked T2 Trout", icon: "🍖", cat: "Food", heal: 18, val: 25 },
+  food_t3: { name: "Cooked T3 Tuna", icon: "🍖", cat: "Food", heal: 35, val: 60 },
+  food_t4: { name: "Cooked T4 Leviathan", icon: "🍖", cat: "Food", heal: 65, val: 150 },
+
+  // PocketMMO-Style Combat Potions / Tinctures (1 charge consumed per kill)
+  pot_auto: { name: "Auto-Strike Tincture", icon: "🧪", cat: "Potion", buffText: "+20% Auto Dmg", autoDmg: 20, val: 22 },
+  pot_skill: { name: "Skill-Burst Tincture", icon: "⚗️", cat: "Potion", buffText: "+25% Skill Dmg & +20% Skill Crit", skillDmg: 25, skillCritDmg: 20, val: 35 },
+  pot_crit: { name: "Precision Crit Elixir", icon: "🧴", cat: "Potion", buffText: "+10% Crit Chance & +25% Crit Dmg", critChance: 10, critDmg: 25, val: 45 },
+  pot_def: { name: "Ironskin Tonic", icon: "🛡️", cat: "Potion", buffText: "+25% Defense", defBonus: 25, val: 28 },
+
+  // Base Gear Templates
+  wep_t1: { name: "Tier 1 Forged Blade", icon: "🗡️", cat: "Weapon", baseAtk: 6, baseStr: 6, val: 35 },
+  wep_t2: { name: "Tier 2 Briar Dirk", icon: "🗡️", cat: "Weapon", baseAtk: 14, baseStr: 14, val: 110 },
+  wep_t3: { name: "Tier 3 Cobalt Greatsword", icon: "⚔️", cat: "Weapon", baseAtk: 28, baseStr: 28, val: 320 },
+  wep_t4: { name: "Tier 4 Astral Edge", icon: "⚔️", cat: "Weapon", baseAtk: 48, baseStr: 50, val: 900 },
+
+  arm_t1: { name: "Tier 1 Hide Jerkin", icon: "🛡️", cat: "Armor", baseDef: 8, val: 45 },
+  arm_t2: { name: "Tier 2 Briar Mail", icon: "🛡️", cat: "Armor", baseDef: 18, val: 140 },
+  arm_t3: { name: "Tier 3 Cobalt Plate", icon: "🛡️", cat: "Armor", baseDef: 34, val: 400 },
+  arm_t4: { name: "Tier 4 Astral Plate", icon: "🛡️", cat: "Armor", baseDef: 58, val: 1100 },
+
+  // Collection Log Rares
+  rare_ring_luck: { name: "Signet of Fortune", icon: "💍", cat: "Relic", baseAtk: 8, baseStr: 8, baseDef: 8, rare: true, val: 2500 },
+  rare_wep_t5: { name: "Tier 5 Voidfang Dagger", icon: "🗡️", cat: "Weapon", baseAtk: 72, baseStr: 76, rare: true, val: 8500 },
+  rare_pet_imp: { name: "Cinder Imp Pet", icon: "🐾", cat: "Pet", rare: true, val: 0 },
+  rare_wep_t6: { name: "Tier 6 Sovereign Cleaver", icon: "🔥", cat: "Weapon", baseAtk: 110, baseStr: 118, rare: true, val: 25000 },
+  rare_pet_drake: { name: "Aether Hatchling Pet", icon: "🐉", cat: "Pet", rare: true, val: 0 },
+  rare_amber: { name: "Ancient Forest Amber", icon: "🟠", cat: "Skilling Relic", rare: true, val: 1500 },
+  rare_geode: { name: "Starlight Geode", icon: "🔮", cat: "Skilling Relic", rare: true, val: 1800 },
+  rare_bottle: { name: "Sunken Sea Reliquary", icon: "🏺", cat: "Skilling Relic", rare: true, val: 1600 },
+  rare_anvil_charm: { name: "Masterwork Anvil Charm", icon: "🧿", cat: "Relic", baseAtk: 5, baseStr: 12, baseDef: 5, rare: true, val: 4000 }
+};
+
+const SKILL_ACTIONS = {
+  woodcutting: [
+    { id: "wc1", name: "Chop T1 Ash Tree", lv: 1, xp: 25, time: 2500, out: "log_t1", qty: 1, rare: { item: "rare_amber", chance: 250 } },
+    { id: "wc2", name: "Chop T2 Birch Tree", lv: 15, xp: 45, time: 3000, out: "log_t2", qty: 1, rare: { item: "rare_amber", chance: 200 } },
+    { id: "wc3", name: "Chop T3 Ironwood", lv: 35, xp: 85, time: 3600, out: "log_t3", qty: 1, rare: { item: "rare_amber", chance: 150 } },
+    { id: "wc4", name: "Chop T4 Elder Tree", lv: 60, xp: 165, time: 4200, out: "log_t4", qty: 1, rare: { item: "rare_amber", chance: 100 } }
+  ],
+  mining: [
+    { id: "mn1", name: "Mine T1 Rough Vein", lv: 1, xp: 28, time: 2600, out: "ore_t1", qty: 1, rare: { item: "rare_geode", chance: 250 } },
+    { id: "mn2", name: "Mine T2 Dense Vein", lv: 15, xp: 50, time: 3200, out: "ore_t2", qty: 1, rare: { item: "rare_geode", chance: 200 } },
+    { id: "mn3", name: "Mine T3 Cobalt Vein", lv: 35, xp: 95, time: 3800, out: "ore_t3", qty: 1, rare: { item: "rare_geode", chance: 150 } },
+    { id: "mn4", name: "Mine T4 Astral Vein", lv: 60, xp: 180, time: 4500, out: "ore_t4", qty: 1, rare: { item: "rare_geode", chance: 100 } }
+  ],
+  fishing: [
+    { id: "fs1", name: "Net T1 Minnows", lv: 1, xp: 22, time: 2400, out: "fish_raw_t1", qty: 1, rare: { item: "rare_bottle", chance: 250 } },
+    { id: "fs2", name: "Fly-Fish T2 Trout", lv: 15, xp: 48, time: 3000, out: "fish_raw_t2", qty: 1, rare: { item: "rare_bottle", chance: 200 } },
+    { id: "fs3", name: "Harpoon T3 Deep Tuna", lv: 35, xp: 90, time: 3600, out: "fish_raw_t3", qty: 1, rare: { item: "rare_bottle", chance: 150 } },
+    { id: "fs4", name: "Cage T4 Leviathan", lv: 60, xp: 175, time: 4400, out: "fish_raw_t4", qty: 1, rare: { item: "rare_bottle", chance: 100 } }
+  ],
+  cooking: [
+    { id: "ck1", name: "Cook T1 Minnow", lv: 1, xp: 30, time: 2000, req: { fish_raw_t1: 1 }, out: "food_t1", qty: 1 },
+    { id: "ck2", name: "Cook T2 Trout", lv: 15, xp: 60, time: 2200, req: { fish_raw_t2: 1 }, out: "food_t2", qty: 1 },
+    { id: "ck3", name: "Cook T3 Deep Tuna", lv: 35, xp: 110, time: 2500, req: { fish_raw_t3: 1 }, out: "food_t3", qty: 1 },
+    { id: "ck4", name: "Cook T4 Leviathan", lv: 60, xp: 210, time: 2800, req: { fish_raw_t4: 1 }, out: "food_t4", qty: 1 }
+  ],
+  smithing: [
+    { id: "sm1", name: "Forge T1 Blade (3x T1 Ore)", lv: 1, xp: 45, time: 3000, req: { ore_t1: 3 }, out: "wep_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 220 } },
+    { id: "sm2", name: "Forge T1 Jerkin (5x T1 Ore)", lv: 5, xp: 75, time: 3500, req: { ore_t1: 5 }, out: "arm_t1", qty: 1, rare: { item: "rare_anvil_charm", chance: 200 } },
+    { id: "sm3", name: "Forge T2 Briar Dirk (3x T2 Ore)", lv: 18, xp: 95, time: 3400, req: { ore_t2: 3 }, out: "wep_t2", qty: 1, rare: { item: "rare_anvil_charm", chance: 160 } },
+    { id: "sm4", name: "Forge T2 Briar Mail (5x T2 Ore)", lv: 22, xp: 145, time: 3800, req: { ore_t2: 5 }, out: "arm_t2", qty: 1, rare: { item: "rare_anvil_charm", chance: 150 } },
+    { id: "sm5", name: "Forge T3 Greatsword (4x T3 Ore)", lv: 38, xp: 190, time: 4000, req: { ore_t3: 4 }, out: "wep_t3", qty: 1, rare: { item: "rare_anvil_charm", chance: 120 } },
+    { id: "sm6", name: "Forge T3 Cobalt Plate (6x T3 Ore)", lv: 42, xp: 275, time: 4500, req: { ore_t3: 6 }, out: "arm_t3", qty: 1, rare: { item: "rare_anvil_charm", chance: 110 } },
+    { id: "sm7", name: "Forge T4 Astral Edge (5x T4 Ore)", lv: 62, xp: 380, time: 4800, req: { ore_t4: 5 }, out: "wep_t4", qty: 1, rare: { item: "rare_anvil_charm", chance: 85 } },
+    { id: "sm8", name: "Forge T4 Astral Plate (8x T4 Ore)", lv: 66, xp: 540, time: 5200, req: { ore_t4: 8 }, out: "arm_t4", qty: 1, rare: { item: "rare_anvil_charm", chance: 75 } }
+  ],
+  alchemy: [
+    { id: "al1", name: "Brew Auto-Strike Tincture (2x T1 Log)", lv: 1, xp: 35, time: 2400, req: { log_t1: 2 }, out: "pot_auto", qty: 2 },
+    { id: "al2", name: "Brew Ironskin Tonic (2x T1 Ore)", lv: 8, xp: 45, time: 2600, req: { ore_t1: 2 }, out: "pot_def", qty: 2 },
+    { id: "al3", name: "Brew Skill-Burst Tincture (2x T2 Log)", lv: 20, xp: 85, time: 3000, req: { log_t2: 2 }, out: "pot_skill", qty: 2 },
+    { id: "al4", name: "Brew Precision Crit Elixir (2x T3 Log)", lv: 40, xp: 160, time: 3400, req: { log_t3: 2 }, out: "pot_crit", qty: 2 }
+  ]
+};
+
+const MONSTERS = [
+  { id: "m1", name: "Bog Goblin Camp", lv: 1, hp: 24, maxHit: 3, def: 2, xp: 35, gold: [5, 14],
+    drops: [{ item: "food_t1", chance: 3 }, { item: "pot_auto", chance: 5 }, { item: "wep_t1", chance: 10 }, { item: "arm_t1", chance: 12 }, { item: "rare_ring_luck", chance: 128 }] },
+  { id: "m2", name: "Wolf's Lair", lv: 15, hp: 60, maxHit: 8, def: 12, xp: 85, gold: [18, 42],
+    drops: [{ item: "ore_t2", chance: 3 }, { item: "pot_skill", chance: 5 }, { item: "wep_t2", chance: 12 }, { item: "arm_t2", chance: 14 }, { item: "rare_ring_luck", chance: 96 }, { item: "rare_pet_imp", chance: 512 }] },
+  { id: "m3", name: "Cobalt Cavern", lv: 35, hp: 135, maxHit: 16, def: 28, xp: 195, gold: [45, 110],
+    drops: [{ item: "ore_t3", chance: 2 }, { item: "pot_crit", chance: 5 }, { item: "wep_t3", chance: 15 }, { item: "rare_wep_t5", chance: 256 }, { item: "rare_pet_imp", chance: 400 }] },
+  { id: "m4", name: "Abyssal Rift", lv: 55, hp: 255, maxHit: 27, def: 48, xp: 410, gold: [120, 260],
+    drops: [{ item: "food_t3", chance: 2 }, { item: "arm_t4", chance: 18 }, { item: "rare_wep_t5", chance: 128 }, { item: "rare_wep_t6", chance: 1000 }] },
+  { id: "m5", name: "Aether Sanctum", lv: 75, hp: 480, maxHit: 42, def: 75, xp: 850, gold: [300, 650],
+    drops: [{ item: "ore_t4", chance: 2 }, { item: "rare_wep_t6", chance: 256 }, { item: "rare_pet_drake", chance: 1000 }] }
+];
+
+const QUESTS = [
+  {
+    id: "q1", title: "First Lumber & Ore",
+    desc: "Gather 15 T1 Ash Logs and 10 T1 Rough Ore to kickstart your supplies.",
+    check: s => (s.bank.log_t1 || 0) >= 15 && (s.bank.ore_t1 || 0) >= 10,
+    progress: s => `Logs: ${Math.min(15, s.bank.log_t1||0)}/15 • Ore: ${Math.min(10, s.bank.ore_t1||0)}/10`,
+    rewardText: "+150 Gold, +25 Dust & +10 Auto-Strike Tinctures",
+    claim: s => { s.gold += 150; s.dust += 25; addItem("pot_auto", 10, true); }
+  },
+  {
+    id: "q2", title: "Armed for the Bog",
+    desc: "Hold any Tier 1 Weapon in your Gear Bag and clear 10 Bog Goblin Camp kills.",
+    check: s => s.gearBag.some(g => g.baseId === "wep_t1") && (s.kills.m1 || 0) >= 10,
+    progress: s => `T1 Weapon: ${s.gearBag.some(g => g.baseId === "wep_t1") ? 1 : 0}/1 • Goblins: ${Math.min(10, s.kills.m1||0)}/10`,
+    rewardText: "+400 Gold & Rare Tier 1 Hide Jerkin",
+    claim: s => { s.gold += 400; grantGearDrop("arm_t1", true, "Rare"); }
+  },
+  {
+    id: "q3", title: "Angler's Provision",
+    desc: "Reach Level 15 Fishing and hold 25 Cooked T2 Trout in your bag.",
+    check: s => getLevel(s.skills.fishing) >= 15 && (s.bank.food_t2 || 0) >= 25,
+    progress: s => `Fishing Lv: ${Math.min(15, getLevel(s.skills.fishing))}/15 • T2 Trout: ${Math.min(25, s.bank.food_t2||0)}/25`,
+    rewardText: "+1,200 Gold & +15 Skill-Burst Tinctures",
+    claim: s => { s.gold += 1200; addItem("pot_skill", 15, true); }
+  },
+  {
+    id: "q4", title: "Wolf's Lair Grinder",
+    desc: "Defeat 40 enemies at Wolf's Lair and reach Total Level 95.",
+    check: s => (s.kills.m2 || 0) >= 40 && Object.values(s.skills).reduce((a,b)=>a+getLevel(b),0) >= 95,
+    progress: s => `Wolf's Lair: ${Math.min(40, s.kills.m2||0)}/40 • Total Lv: ${Math.min(95, Object.values(s.skills).reduce((a,b)=>a+getLevel(b),0))}/95`,
+    rewardText: "+3,500 Gold & Rare Tier 2 Briar Dirk",
+    claim: s => { s.gold += 3500; grantGearDrop("wep_t2", true, "Rare"); }
+  },
+  {
+    id: "q5", title: "Cobalt Ascension",
+    desc: "Reach Level 35 Mining and obtain a Tier 3 Cobalt Greatsword.",
+    check: s => getLevel(s.skills.mining) >= 35 && s.gearBag.some(g => g.baseId === "wep_t3"),
+    progress: s => `Mining Lv: ${Math.min(35, getLevel(s.skills.mining))}/35 • T3 Greatsword: ${s.gearBag.some(g => g.baseId === "wep_t3") ? 1 : 0}/1`,
+    rewardText: "+10,000 Gold & +250 Arcane Dust",
+    claim: s => { s.gold += 10000; s.dust += 250; }
+  }
+];
+
+// ==================== 4. MMO WORLD DATA (CHAT, HISCORES & GRAND EXCHANGE) ====================
+const NPC_PLAYERS = [
+  { name: "Vexil", mode: "Hybrid", totalLv: 412, atk: 54, range: 51, mage: 58, def: 49, hp: 56 },
+  { name: "Kaelen", mode: "Magic", totalLv: 368, atk: 20, range: 32, mage: 64, def: 42, hp: 52 },
+  { name: "MiraArrow", mode: "Ranged", totalLv: 329, atk: 25, range: 61, mage: 18, def: 38, hp: 48 },
+  { name: "BramIron", mode: "Melee", totalLv: 285, atk: 55, range: 15, mage: 12, def: 52, hp: 46 }
+];
+
+const INITIAL_MARKET = [
+  { id: "ge1", seller: "Vexil", itemId: "pot_skill", qty: 15, priceEach: 40 },
+  { id: "ge2", seller: "Kaelen", itemId: "food_t2", qty: 30, priceEach: 28 },
+  { id: "ge3", seller: "MiraArrow", itemId: "ore_t2", qty: 25, priceEach: 20 },
+  { id: "ge4", seller: "BramIron", itemId: "pot_auto", qty: 20, priceEach: 24 }
+];
+
+// ==================== 5. PLAYER STATE & MIGRATION ====================
+const DEFAULT_STATE = {
+  playerName: "Griffin",
+  gold: 25,
+  dust: 10,
+  combatMode: "hybrid",
+  trainDefense: false,
+  selectedPotion: "None", // "None" | "pot_auto" | "pot_skill" | "pot_crit" | "pot_def"
+  skills: {
+    woodcutting: 0, mining: 0, fishing: 0, cooking: 0, smithing: 0, alchemy: 0,
+    hp: XP_TABLE[10], atk: 0, def: 0, range: 0, mage: 0
+  },
+  bank: { food_t1: 10, pot_auto: 5 },
+  gearBag: [],
+  equippedUid: { Weapon: null, Armor: null, Relic: null },
+  autoDismantleMax: "None",
+  protectStat: "None",
+  colLog: {},
+  kills: {},
+  completedQuests: [],
+  chatLog: [
+    { user: "System", text: "Welcome to RuneIdle Live MMO! Active players earn +15% XP across all skills.", sys: true },
+    { user: "Vexil", text: "Running Hybrid at Wolf's Lair with Skill-Burst Tinctures—drops are solid!", sys: false }
+  ],
+  marketListings: structuredClone(INITIAL_MARKET),
+  currentTask: null,
+  selectedFood: "food_t1",
+  lastSaved: Date.now()
+};
+
+let state = loadState();
+let currentTab = "skills";
+let mmoSubTab = "chat"; // "chat" | "market" | "hiscores"
+let selectedSkill = "woodcutting";
+let actionTimer = 0;
+let combatTurn = 0;
+let combatState = { monsterHp: 0, playerHp: 100, maxPlayerHp: 100, lastLog: "" };
+
+function isGearBase(id) {
+  return ["Weapon", "Armor", "Relic"].includes(ITEMS[id]?.cat);
+}
+
+function rollRarity(forceRarity = null) {
+  if (forceRarity) return RARITIES.find(r => r.id === forceRarity) || RARITIES[0];
+  const roll = Math.random() * 100;
+  let sum = 0;
+  for (const r of RARITIES) {
+    sum += r.weight;
+    if (roll <= sum) return r;
+  }
+  return RARITIES[0];
+}
+
+function createGearInstance(baseId, forceRarity = null) {
+  const rarityObj = rollRarity(forceRarity);
+  const pool = [...SUBSTAT_POOL];
+  const rolledStats = [];
+  for (let i = 0; i < rarityObj.stats; i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const tpl = pool.splice(idx, 1)[0];
+    const val = Math.max(1, Math.round((tpl.min + Math.random() * (tpl.max - tpl.min)) * rarityObj.mult));
+    rolledStats.push({ key: tpl.key, label: tpl.label, val, suffix: tpl.suffix });
+  }
+  return {
+    uid: "g_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+    baseId,
+    rarity: rarityObj.id,
+    plus: 0,
+    stats: rolledStats
+  };
+}
+
+function postChat(user, text, sys = false) {
+  state.chatLog.push({ user, text, sys });
+  if (state.chatLog.length > 40) state.chatLog.shift();
+}
+
+function grantGearDrop(baseId, silent = false, forceRarity = null) {
+  const gear = createGearInstance(baseId, forceRarity);
+  if (ITEMS[baseId]?.rare) {
+    state.colLog[baseId] = (state.colLog[baseId] || 0) + 1;
+  }
+
+  const capRank = RARITY_RANK[state.autoDismantleMax] || 0;
+  const itemRank = RARITY_RANK[gear.rarity] || 1;
+  const hasProtectedStat = state.protectStat !== "None" && gear.stats.some(s => s.key === state.protectStat);
+
+  if (!ITEMS[baseId]?.rare && capRank > 0 && itemRank <= capRank && !hasProtectedStat) {
+    const dustGain = RARITIES.find(r => r.id === gear.rarity)?.dust || 3;
+    state.dust += dustGain;
+    return { dismantled: true, dustGain, gear };
+  }
+
+  state.gearBag.push(gear);
+  const cat = ITEMS[baseId].cat;
+  if (!state.equippedUid[cat]) state.equippedUid[cat] = gear.uid;
+
+  if (!silent && (gear.rarity === "Epic" || ITEMS[baseId]?.rare)) {
+    const msg = `✨ ${gear.rarity.toUpperCase()} DROP: ${ITEMS[baseId].icon} ${ITEMS[baseId].name}!`;
+    showBanner(msg);
+    postChat("World", `${state.playerName} obtained ${gear.rarity} ${ITEMS[baseId].name}!`, true);
+  }
+  return { dismantled: false, gear };
+}
+
+function isAppActive() { return document.visibilityState === "visible"; }
+function updatePresenceBadge() {
+  const el = document.getElementById("presence-badge");
+  if (!el) return;
+  if (isAppActive()) {
+    el.className = "text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold";
+    el.textContent = "🟢 +15% Active XP";
+  } else {
+    el.className = "text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-semibold";
+    el.textContent = "🌙 1.0x AFK Mode";
+  }
+}
+document.addEventListener("visibilitychange", () => { updatePresenceBadge(); saveState(); });
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem("runeidle_save_v1");
+    if (!raw) return structuredClone(DEFAULT_STATE);
+    const parsed = JSON.parse(raw);
+    const validMode = COMBAT_MODES[parsed.combatMode] ? parsed.combatMode : "hybrid";
+    const mergedSkills = { ...DEFAULT_STATE.skills, ...(parsed.skills || {}) };
+
+    // Migrate old lumped 'combat' XP into atk/def/range/mage/hp
+    if (parsed.skills && typeof parsed.skills.combat === "number" && parsed.skills.combat > 0) {
+      const legacy = parsed.skills.combat;
+      mergedSkills.atk = Math.max(mergedSkills.atk, legacy);
+      mergedSkills.def = Math.max(mergedSkills.def, Math.floor(legacy * 0.8));
+      mergedSkills.range = Math.max(mergedSkills.range, Math.floor(legacy * 0.7));
+      mergedSkills.mage = Math.max(mergedSkills.mage, Math.floor(legacy * 0.7));
+      mergedSkills.hp = Math.max(mergedSkills.hp, XP_TABLE[10] + Math.floor(legacy * 0.5));
+      delete mergedSkills.combat;
+    }
+
+    const merged = {
+      ...structuredClone(DEFAULT_STATE),
+      ...parsed,
+      combatMode: validMode,
+      skills: mergedSkills,
+      equippedUid: { ...DEFAULT_STATE.equippedUid, ...(parsed.equippedUid || {}) },
+      gearBag: parsed.gearBag || [],
+      completedQuests: parsed.completedQuests || [],
+      chatLog: parsed.chatLog || structuredClone(DEFAULT_STATE.chatLog),
+      marketListings: parsed.marketListings || structuredClone(INITIAL_MARKET)
+    };
+
+    for (const [id, qty] of Object.entries(merged.bank)) {
+      if (qty > 0 && isGearBase(id)) {
+        for (let i = 0; i < Math.min(qty, 5); i++) {
+          const g = createGearInstance(id, "Common");
+          merged.gearBag.push(g);
+          const cat = ITEMS[id].cat;
+          if (!merged.equippedUid[cat]) merged.equippedUid[cat] = g.uid;
+        }
+        delete merged.bank[id];
+      }
+    }
+    return merged;
+  } catch { return structuredClone(DEFAULT_STATE); }
+}
+
+function saveState() {
+  state.lastSaved = Date.now();
+  localStorage.setItem("runeidle_save_v1", JSON.stringify(state));
+}
+
+function getActivePotion() {
+  if (!state.selectedPotion || state.selectedPotion === "None") return null;
+  if ((state.bank[state.selectedPotion] || 0) <= 0) return null;
+  return ITEMS[state.selectedPotion] || null;
+}
+
+function getPlayerStats() {
+  const hpLv = getLevel(state.skills.hp);
+  const atkLv = getLevel(state.skills.atk);
+  const defLv = getLevel(state.skills.def);
+  const rngLv = getLevel(state.skills.range);
+  const magLv = getLevel(state.skills.mage);
+
+  let styleOffLv = atkLv;
+  if (state.combatMode === "range") styleOffLv = rngLv;
+  else if (state.combatMode === "mage") styleOffLv = magLv;
+  else if (state.combatMode === "hybrid") styleOffLv = Math.round((atkLv + rngLv + magLv) / 3);
+
+  const mode = COMBAT_MODES[state.combatMode] || COMBAT_MODES.hybrid;
+  const pot = getActivePotion();
+
+  let atk = styleOffLv, str = styleOffLv, def = defLv;
+  let bonuses = {
+    autoDmg: pot?.autoDmg || 0,
+    skillDmg: pot?.skillDmg || 0,
+    critChance: 5 + mode.critBonus + (pot?.critChance || 0),
+    critDmg: 150 + (pot?.critDmg || 0),
+    skillCritDmg: 165 + (pot?.skillCritDmg || 0),
+    precision: 0
+  };
+
+  for (const cat of ["Weapon", "Armor", "Relic"]) {
+    const uid = state.equippedUid[cat];
+    const g = state.gearBag.find(x => x.uid === uid);
+    if (!g) continue;
+    const base = ITEMS[g.baseId];
+    const rMult = (RARITIES.find(r => r.id === g.rarity)?.mult || 1) * (1 + g.plus * 0.12);
+    atk += Math.round((base.baseAtk || 0) * rMult);
+    str += Math.round((base.baseStr || 0) * rMult);
+    def += Math.round((base.baseDef || 0) * rMult);
+    for (const st of g.stats) bonuses[st.key] = (bonuses[st.key] || 0) + st.val;
+  }
+
+  const defPotMult = pot?.defBonus ? 1 + pot.defBonus / 100 : 1.0;
+  const baseHit = Math.max(2, Math.floor(str * 0.48));
+  return {
+    maxHp: hpLv * 10,
+    autoMaxHit: Math.max(2, Math.round(baseHit * mode.autoMult * (1 + bonuses.autoDmg / 100))),
+    skillMaxHit: Math.max(4, Math.round(baseHit * 1.65 * mode.skillMult * (1 + bonuses.skillDmg / 100))),
+    accuracy: atk + bonuses.precision,
+    defense: Math.round(def * mode.defMult * defPotMult),
+    bonuses
+  };
+}
+
+function awardCombatXp(totalXp) {
+  const hpGain = Math.max(1, Math.round(totalXp * 0.35));
+  state.skills.hp += hpGain;
+
+  let offXp = totalXp;
+  if (state.trainDefense) {
+    const defGain = Math.floor(totalXp * 0.5);
+    state.skills.def += defGain;
+    offXp = totalXp - defGain;
+  }
+
+  if (state.combatMode === "melee") state.skills.atk += offXp;
+  else if (state.combatMode === "range") state.skills.range += offXp;
+  else if (state.combatMode === "mage") state.skills.mage += offXp;
+  else {
+    const split = Math.max(1, Math.floor(offXp / 3));
+    state.skills.atk += split;
+    state.skills.range += split;
+    state.skills.mage += split;
+  }
+}
+
+function addItem(id, qty = 1, silent = false) {
+  if (isGearBase(id)) {
+    for (let i = 0; i < qty; i++) grantGearDrop(id, silent);
+    return;
+  }
+  state.bank[id] = (state.bank[id] || 0) + qty;
+  if (ITEMS[id]?.rare) {
+    state.colLog[id] = (state.colLog[id] || 0) + qty;
+    if (!silent) {
+      showBanner(`✨ RARE DROP: ${ITEMS[id].icon} ${ITEMS[id].name} added to your Collection Log!`);
+      postChat("World", `${state.playerName} found a rare ${ITEMS[id].name}!`, true);
+    }
+  }
+}
+
+function equipGear(uid) {
+  const g = state.gearBag.find(x => x.uid === uid);
+  if (!g) return;
+  const cat = ITEMS[g.baseId].cat;
+  state.equippedUid[cat] = state.equippedUid[cat] === uid ? null : uid;
+  saveState();
+  render();
+}
+
+function enhanceGear(uid) {
+  const g = state.gearBag.find(x => x.uid === uid);
+  if (!g) return;
+  const cost = (g.plus + 1) * 15;
+  if (state.dust < cost) {
+    showBanner(`✨ Need ${cost} Arcane Dust to enhance to +${g.plus + 1}!`);
+    return;
+  }
+  state.dust -= cost;
+  g.plus += 1;
+  saveState();
+  showBanner(`🔨 Enhanced ${ITEMS[g.baseId].name} to +${g.plus}!`);
+  render();
+}
+
+function dismantleGear(uid) {
+  const idx = state.gearBag.findIndex(x => x.uid === uid);
+  if (idx === -1) return;
+  const g = state.gearBag[idx];
+  const cat = ITEMS[g.baseId].cat;
+  if (state.equippedUid[cat] === uid) state.equippedUid[cat] = null;
+  const dustGain = (RARITIES.find(r => r.id === g.rarity)?.dust || 3) + g.plus * 10;
+  state.dust += dustGain;
+  state.gearBag.splice(idx, 1);
+  saveState();
+  render();
+}
+
+function showBanner(msg) {
+  const el = document.getElementById("rare-banner");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(window._rareTimeout);
+  window._rareTimeout = setTimeout(() => el.classList.add("hidden"), 5000);
+}
+
+// ==================== 6. OFFLINE AFK CALCULATOR ====================
+function processOfflineProgress() {
+  if (!state.currentTask) return;
+  const now = Date.now();
+  const elapsedMs = Math.min(now - state.lastSaved, 12 * 3600 * 1000);
+  if (elapsedMs < 15000) return;
+
+  const mins = Math.floor(elapsedMs / 60000);
+  const summary = [];
+
+  if (state.currentTask.type === "skill") {
+    const act = SKILL_ACTIONS[state.currentTask.skill]?.find(a => a.id === state.currentTask.actionId);
+    if (!act) return;
+    let loops = Math.floor(elapsedMs / act.time);
+    if (act.req) {
+      for (const [reqId, reqQty] of Object.entries(act.req)) {
+        loops = Math.min(loops, Math.floor((state.bank[reqId] || 0) / reqQty));
+      }
+      if (loops > 0) for (const [reqId, reqQty] of Object.entries(act.req)) state.bank[reqId] -= loops * reqQty;
+    }
+    if (loops > 0) {
+      const oldLv = getLevel(state.skills[state.currentTask.skill]);
+      const xpGain = loops * act.xp;
+      state.skills[state.currentTask.skill] += xpGain;
+      const newLv = getLevel(state.skills[state.currentTask.skill]);
+      addItem(act.out, loops * act.qty, true);
+      summary.push(`<div>✅ Completed <b>${loops.toLocaleString()}x</b> ${act.name}</div>`);
+      summary.push(`<div>📈 Gained <b class="text-emerald-400">+${xpGain.toLocaleString()} XP</b> in ${state.currentTask.skill}${newLv > oldLv ? ` (Lv.${oldLv} → <b>Lv.${newLv}</b>!)` : ""}</div>`);
+      summary.push(`<div>🎒 Crafted/Looted <b>${(loops * act.qty).toLocaleString()}x ${ITEMS[act.out].name}</b></div>`);
+      if (act.rare) {
+        let rCount = 0;
+        for (let i = 0; i < Math.min(loops, 5000); i++) if (Math.random() < 1 / act.rare.chance) rCount++;
+        if (rCount > 0) {
+          addItem(act.rare.item, rCount, true);
+          summary.push(`<div>✨ Rare Find: <b>${rCount}x ${ITEMS[act.rare.item].icon} ${ITEMS[act.rare.item].name}</b></div>`);
+        }
+      }
+    } else {
+      summary.push(`<div class="text-rose-400">⚠️ Ran out of materials for ${act.name}.</div>`);
+      state.currentTask = null;
+    }
+  } else if (state.currentTask.type === "combat") {
+    const mon = MONSTERS.find(m => m.id === state.currentTask.monsterId);
+    if (!mon) return;
+    const stats = getPlayerStats();
+    const hitChance = Math.min(0.95, Math.max(0.35, stats.accuracy / (stats.accuracy + mon.def)));
+    const avgRoundDmg = ((stats.autoMaxHit * 0.66 + stats.skillMaxHit * 0.34) * 0.55) * hitChance;
+    const killTimeSec = Math.max(3, Math.ceil(mon.hp / Math.max(1, avgRoundDmg / 1.8)) + 1.0);
+
+    const monHitChance = Math.min(0.85, Math.max(0.15, (mon.lv + 10) / (mon.lv + 10 + stats.defense)));
+    const avgDmgPerKill = Math.max(0, (killTimeSec / 1.8) * (mon.maxHit * 0.5 * monHitChance));
+
+    let maxKills = Math.floor((elapsedMs / 1000) / killTimeSec);
+    const foodId = state.selectedFood;
+    const foodHeal = ITEMS[foodId]?.heal || 0;
+    const foodHave = state.bank[foodId] || 0;
+
+    if (avgDmgPerKill > 0 && foodHeal > 0) {
+      const safeKills = Math.floor((stats.maxHp + foodHave * foodHeal) / avgDmgPerKill);
+      maxKills = Math.min(maxKills, safeKills);
+      const foodUsed = Math.min(foodHave, Math.ceil((maxKills * avgDmgPerKill) / foodHeal));
+      state.bank[foodId] = Math.max(0, foodHave - foodUsed);
+      if (foodUsed > 0) summary.push(`<div>🍖 Ate <b>${foodUsed.toLocaleString()}x ${ITEMS[foodId].name}</b></div>`);
+    }
+
+    if (maxKills > 0) {
+      const xpGain = maxKills * mon.xp;
+      const goldGain = maxKills * Math.floor((mon.gold[0] + mon.gold[1]) / 2);
+      awardCombatXp(xpGain);
+      if (state.selectedPotion !== "None" && (state.bank[state.selectedPotion] || 0) > 0) {
+        const potsUsed = Math.min(state.bank[state.selectedPotion], maxKills);
+        state.bank[state.selectedPotion] -= potsUsed;
+        summary.push(`<div>🧪 Used <b>${potsUsed}x ${ITEMS[state.selectedPotion].name}</b></div>`);
+      }
+      state.gold += goldGain;
+      state.kills[mon.id] = (state.kills[mon.id] || 0) + maxKills;
+      summary.push(`<div>⚔️ Cleared <b>${maxKills.toLocaleString()}x ${mon.name}</b></div>`);
+      summary.push(`<div>📈 <b class="text-emerald-400">+${xpGain.toLocaleString()} Combat XP</b> (+HP) & <b class="text-amber-300">+${goldGain.toLocaleString()}g</b></div>`);
+      let autoDustTotal = 0;
+      for (const d of mon.drops) {
+        let dropCount = 0;
+        for (let i = 0; i < Math.min(maxKills, 5000); i++) if (Math.random() < 1 / d.chance) dropCount++;
+        if (dropCount > 0) {
+          if (isGearBase(d.item)) {
+            let kept = 0;
+            for (let k = 0; k < dropCount; k++) {
+              const res = grantGearDrop(d.item, true);
+              if (res.dismantled) autoDustTotal += res.dustGain;
+              else kept++;
+            }
+            if (kept > 0) summary.push(`<div>🎁 Kept <b>${kept}x ${ITEMS[d.item].icon} ${ITEMS[d.item].name}</b></div>`);
+          } else {
+            addItem(d.item, dropCount, true);
+            summary.push(`<div>🎁 Looted <b>${dropCount}x ${ITEMS[d.item].icon} ${ITEMS[d.item].name}</b></div>`);
+          }
+        }
+      }
+      if (autoDustTotal > 0) summary.push(`<div>✨ Auto-Dismantled junk into <b>+${autoDustTotal} Arcane Dust</b></div>`);
+    } else {
+      summary.push(`<div class="text-rose-400">⚠️ Stopped combat — out of food or camp too strong!</div>`);
+      state.currentTask = null;
+    }
+  }
+
+  if (summary.length > 0) {
+    document.getElementById("offline-time-badge").textContent = mins >= 60 ? `${(mins/60).toFixed(1)}h AFK` : `${mins}m AFK`;
+    document.getElementById("offline-summary-body").innerHTML = summary.join("");
+    document.getElementById("offline-modal").classList.remove("hidden");
+  }
+}
+function closeOfflineModal() { document.getElementById("offline-modal").classList.add("hidden"); render(); }
+
+// ==================== 7. REAL-TIME GAME TICK (100ms) ====================
+setInterval(() => {
+  if (!state.currentTask) {
+    document.getElementById("action-progress").style.width = "0%";
+    return;
+  }
+
+  const xpMult = isAppActive() ? ACTIVE_XP_MULT : 1.0;
+
+  if (state.currentTask.type === "skill") {
+    const act = SKILL_ACTIONS[state.currentTask.skill]?.find(a => a.id === state.currentTask.actionId);
+    if (!act) return;
+    if (act.req) {
+      for (const [k, v] of Object.entries(act.req)) {
+        if ((state.bank[k] || 0) < v) {
+          state.currentTask = null;
+          document.getElementById("active-status").textContent = "Stopped — Out of materials";
+          render();
+          return;
+        }
+      }
+    }
+    actionTimer += 100;
+    const effectiveXp = Math.round(act.xp * xpMult);
+    document.getElementById("action-progress").style.width = Math.min(100, (actionTimer / act.time) * 100) + "%";
+    document.getElementById("action-label").textContent = act.name;
+    document.getElementById("action-xp-rate").textContent = `+${Math.round((effectiveXp / act.time) * 3600000).toLocaleString()} XP/hr`;
+
+    if (actionTimer >= act.time) {
+      actionTimer = 0;
+      if (act.req) for (const [k, v] of Object.entries(act.req)) state.bank[k] -= v;
+      const oldLv = getLevel(state.skills[state.currentTask.skill]);
+      state.skills[state.currentTask.skill] += effectiveXp;
+      const newLv = getLevel(state.skills[state.currentTask.skill]);
+      if (newLv > oldLv) showBanner(`🎉 LEVEL UP! ${state.currentTask.skill.toUpperCase()} is now Level ${newLv}!`);
+      addItem(act.out, act.qty);
+      if (act.rare && Math.random() < 1 / act.rare.chance) addItem(act.rare.item, 1);
+      updateHeader();
+      if (["skills", "bank", "quests"].includes(currentTab)) render();
+    }
+  } else if (state.currentTask.type === "combat") {
+    const mon = MONSTERS.find(m => m.id === state.currentTask.monsterId);
+    if (!mon) return;
+    const stats = getPlayerStats();
+    const modeObj = COMBAT_MODES[state.combatMode] || COMBAT_MODES.hybrid;
+    combatState.maxPlayerHp = stats.maxHp;
+    if (combatState.monsterHp <= 0) combatState.monsterHp = mon.hp;
+
+    actionTimer += 100;
+    const roundTime = 1800;
+    const effectiveXp = Math.round(mon.xp * xpMult);
+    document.getElementById("action-progress").style.width = Math.min(100, (actionTimer / roundTime) * 100) + "%";
+    document.getElementById("action-label").textContent = `${mon.name} (${combatState.monsterHp}/${mon.hp} HP)`;
+    document.getElementById("action-xp-rate").textContent = `+${effectiveXp} XP / kill`;
+
+    if (actionTimer >= roundTime) {
+      actionTimer = 0;
+      combatTurn++;
+      const isSkillCast = combatTurn % 3 === 0;
+      const hitChance = Math.min(0.95, Math.max(0.35, stats.accuracy / (stats.accuracy + mon.def)));
+
+      if (Math.random() < hitChance) {
+        const isCrit = Math.random() * 100 < stats.bonuses.critChance;
+        let rawDmg = isSkillCast
+          ? Math.floor(Math.random() * stats.skillMaxHit) + Math.ceil(stats.skillMaxHit * 0.35)
+          : Math.floor(Math.random() * stats.autoMaxHit) + 1;
+        if (isCrit) {
+          const cMult = (isSkillCast ? stats.bonuses.skillCritDmg : stats.bonuses.critDmg) / 100;
+          rawDmg = Math.round(rawDmg * cMult);
+        }
+        combatState.monsterHp = Math.max(0, combatState.monsterHp - rawDmg);
+        combatState.lastLog = `${isSkillCast ? `${modeObj.icon} ${modeObj.skillLabel}` : `${modeObj.icon} Hit`}: ${rawDmg}${isCrit ? " CRIT!" : ""}`;
+      } else {
+        combatState.lastLog = "💨 Missed!";
+      }
+
+      if (combatState.monsterHp > 0) {
+        const mHitChance = Math.min(0.85, Math.max(0.15, (mon.lv + 10) / (mon.lv + 10 + stats.defense)));
+        if (Math.random() < mHitChance) {
+          const mDmg = Math.floor(Math.random() * mon.maxHit) + 1;
+          combatState.playerHp = Math.max(0, combatState.playerHp - mDmg);
+        }
+        if (combatState.playerHp <= stats.maxHp * 0.5 && (state.bank[state.selectedFood] || 0) > 0) {
+          state.bank[state.selectedFood]--;
+          combatState.playerHp = Math.min(stats.maxHp, combatState.playerHp + ITEMS[state.selectedFood].heal);
+        }
+        if (combatState.playerHp <= 0) {
+          combatState.playerHp = stats.maxHp;
+          combatState.monsterHp = mon.hp;
+          combatTurn = 0;
+          showBanner(`💀 Knocked out at ${mon.name}! Respawned safely.`);
+        }
+      } else {
+        awardCombatXp(effectiveXp);
+        if (state.selectedPotion !== "None" && (state.bank[state.selectedPotion] || 0) > 0) {
+          state.bank[state.selectedPotion]--;
+        }
+        const g = Math.floor(Math.random() * (mon.gold[1] - mon.gold[0] + 1)) + mon.gold[0];
+        state.gold += g;
+        state.kills[mon.id] = (state.kills[mon.id] || 0) + 1;
+        for (const d of mon.drops) if (Math.random() < 1 / d.chance) addItem(d.item, 1);
+        combatState.monsterHp = mon.hp;
+      }
+      updateHeader();
+      if (currentTab === "combat" || currentTab === "quests") render();
+    }
+  }
+}, 100);
+
+setInterval(saveState, 10000);
+window.addEventListener("beforeunload", saveState);
+
+// ==================== 8. MMO ACTIONS (CHAT & GRAND EXCHANGE) ====================
+function sendChatMessage() {
+  const input = document.getElementById("chat-input");
+  const msg = (input?.value || "").trim();
+  if (!msg) return;
+  postChat(state.playerName, msg, false);
+  input.value = "";
+  saveState();
+  render();
+}
+
+function buyMarketItem(listingId) {
+  const idx = state.marketListings.findIndex(x => x.id === listingId);
+  if (idx === -1) return;
+  const item = state.marketListings[idx];
+  const totalCost = item.qty * item.priceEach;
+  if (state.gold < totalCost) {
+    showBanner(`🪙 Need ${totalCost.toLocaleString()} Gold to buy this stack!`);
+    return;
+  }
+  state.gold -= totalCost;
+  addItem(item.itemId, item.qty, true);
+  state.marketListings.splice(idx, 1);
+  saveState();
+  showBanner(`🏛️ Bought ${item.qty}x ${ITEMS[item.itemId].name} from ${item.seller}!`);
+  render();
+}
+
+function listMarketItem() {
+  const sel = document.getElementById("ge-sell-item");
+  const qtyInput = document.getElementById("ge-sell-qty");
+  const priceInput = document.getElementById("ge-sell-price");
+  const itemId = sel?.value;
+  const qty = Math.max(1, parseInt(qtyInput?.value || "1", 10));
+  const priceEach = Math.max(1, parseInt(priceInput?.value || "10", 10));
+  if (!itemId || (state.bank[itemId] || 0) < qty) {
+    showBanner("⚠️ Not enough items in bag to list!");
+    return;
+  }
+  state.bank[itemId] -= qty;
+  state.marketListings.unshift({
+    id: "ge_" + Date.now().toString(36),
+    seller: state.playerName + " (You)",
+    itemId,
+    qty,
+    priceEach
+  });
+  saveState();
+  showBanner(`🏛️ Listed ${qty}x ${ITEMS[itemId].name} on the Grand Exchange!`);
+  render();
+}
+
+// ==================== 9. UI RENDERING ====================
+function startSkill(skill, actionId) {
+  state.currentTask = { type: "skill", skill, actionId };
+  actionTimer = 0;
+  document.getElementById("active-status").textContent = `Training ${skill.toUpperCase()}`;
+  saveState();
+  render();
+}
+
+function startCombat(monsterId) {
+  const mon = MONSTERS.find(m => m.id === monsterId);
+  const stats = getPlayerStats();
+  combatState = { monsterHp: mon.hp, playerHp: stats.maxHp, maxPlayerHp: stats.maxHp, lastLog: "Engaged!" };
+  combatTurn = 0;
+  state.currentTask = { type: "combat", monsterId };
+  actionTimer = 0;
+  document.getElementById("active-status").textContent = `Farming ${mon.name}`;
+  saveState();
+  render();
+}
+
+function stopTask() {
+  state.currentTask = null;
+  actionTimer = 0;
+  document.getElementById("active-status").textContent = "Idle — Select an action";
+  document.getElementById("action-label").textContent = "No active task";
+  document.getElementById("action-xp-rate").textContent = "+0 XP/hr";
+  saveState();
+  render();
+}
+
+function claimQuest(qid) {
+  if (state.completedQuests.includes(qid)) return;
+  const q = QUESTS.find(x => x.id === qid);
+  if (!q || !q.check(state)) return;
+  q.claim(state);
+  state.completedQuests.push(qid);
+  saveState();
+  showBanner(`📜 Quest Completed: ${q.title}!`);
+  render();
+}
+
+function sellItem(id, qty) {
+  const count = Math.min(qty, state.bank[id] || 0);
+  if (count <= 0 || !ITEMS[id].val) return;
+  state.bank[id] -= count;
+  state.gold += count * ITEMS[id].val;
+  saveState();
+  updateHeader();
+  render();
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  ["skills", "combat", "quests", "bank", "collog", "social"].forEach(t => {
+    const btn = document.getElementById("nav-" + t);
+    btn.className = `py-2.5 flex flex-col items-center gap-0.5 ${t === tab ? "text-amber-400 font-bold" : "text-slate-400"}`;
+  });
+  render();
+}
+
+function updateHeader() {
+  document.getElementById("gold-display").textContent = state.gold.toLocaleString();
+  document.getElementById("dust-display").textContent = state.dust.toLocaleString();
+  const total = Object.values(state.skills).reduce((s, xp) => s + getLevel(xp), 0);
+  document.getElementById("total-lv-display").textContent = total;
+}
+
+function renderGearCard(g) {
+  const base = ITEMS[g.baseId];
+  const rObj = RARITIES.find(r => r.id === g.rarity) || RARITIES[0];
+  const isEq = state.equippedUid[base.cat] === g.uid;
+  const enhanceCost = (g.plus + 1) * 15;
+  const statLine = g.stats.map(s => `+${s.val}${s.suffix} ${s.label}`).join(" • ");
+  return `<div class="osrs-panel rounded-xl p-2.5 space-y-1.5 ${rObj.border} ${isEq ? 'bg-slate-800/70' : ''}">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <div class="text-sm font-bold ${rObj.color}">
+          ${base.icon} ${base.name}${g.plus > 0 ? ` +${g.plus}` : ""}
+          <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-900 ml-1">${g.rarity}</span>
+          ${isEq ? `<span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded ml-1">Equipped</span>` : ""}
+        </div>
+        <div class="text-[11px] text-sky-300 mt-0.5">${statLine}</div>
+      </div>
+      <div class="flex gap-1 shrink-0">
+        <button onclick="equipGear('${g.uid}')" class="px-2.5 py-1 rounded-lg bg-sky-700 text-[11px] font-bold">${isEq ? "Unequip" : "Equip"}</button>
+        <button onclick="enhanceGear('${g.uid}')" class="px-2.5 py-1 rounded-lg bg-purple-800/80 text-[11px] font-bold text-purple-200">+1 (${enhanceCost}✨)</button>
+        <button onclick="dismantleGear('${g.uid}')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-[11px] text-rose-300 font-semibold">Salvage</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  updateHeader();
+  const root = document.getElementById("tab-content");
+
+  if (currentTab === "skills") {
+    const skillMeta = [
+      { id: "woodcutting", label: "Woodcut", icon: "🪓" },
+      { id: "mining", label: "Mining", icon: "⛏️" },
+      { id: "fishing", label: "Fishing", icon: "🎣" },
+      { id: "cooking", label: "Cooking", icon: "🔥" },
+      { id: "smithing", label: "Smithing", icon: "🔨" },
+      { id: "alchemy", label: "Alchemy", icon: "🧪" }
+    ];
+    const xp = state.skills[selectedSkill];
+    const lv = getLevel(xp);
+    const curFloor = XP_TABLE[lv];
+    const nextXp = lv < 99 ? XP_TABLE[lv + 1] : xp;
+    const lvPct = lv >= 99 ? 100 : Math.min(100, Math.max(0, ((xp - curFloor) / (nextXp - curFloor)) * 100));
+
+    root.innerHTML = `
+      <div class="grid grid-cols-3 gap-1.5">
+        ${skillMeta.map(s => {
+          const slv = getLevel(state.skills[s.id]);
+          const active = selectedSkill === s.id;
+          return `<button onclick="selectedSkill='${s.id}';render()" class="osrs-panel rounded-xl py-2 px-2 flex items-center justify-between ${active ? 'border-amber-400 bg-amber-500/10' : ''}">
+            <span class="text-xs font-medium text-slate-200">${s.icon} ${s.label}</span>
+            <span class="text-xs font-bold text-amber-400">Lv.${slv}</span>
+          </button>`;
+        }).join("")}
+      </div>
+
+      <div class="osrs-panel rounded-xl p-3 space-y-2">
+        <div class="flex justify-between items-center">
+          <div>
+            <div class="text-sm font-bold capitalize text-amber-300">${selectedSkill} — Level ${lv}</div>
+            <div class="text-[11px] text-slate-400">XP: ${xp.toLocaleString()} / ${nextXp.toLocaleString()} (${lvPct.toFixed(0)}%)</div>
+          </div>
+          ${state.currentTask ? `<button onclick="stopTask()" class="px-3 py-1.5 rounded-lg bg-rose-600/80 text-xs font-bold">Stop</button>` : ""}
+        </div>
+        <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+          <div class="bg-emerald-500 h-full transition-all duration-150" style="width:${lvPct}%"></div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        ${SKILL_ACTIONS[selectedSkill].map(act => {
+          const unlocked = lv >= act.lv;
+          const isRunning = state.currentTask?.actionId === act.id;
+          const activeXp = Math.round(act.xp * (isAppActive() ? ACTIVE_XP_MULT : 1));
+          const reqStr = act.req
+            ? Object.entries(act.req).map(([k,v]) => `${v}x ${ITEMS[k].name} (Have: ${state.bank[k]||0})`).join(", ")
+            : `Produces: ${ITEMS[act.out].name} (In Bag: ${state.bank[act.out]||0})`;
+          const rareStr = act.rare ? ` • ${ITEMS[act.rare.item].icon} 1/${act.rare.chance}` : "";
+          return `<div class="osrs-panel rounded-xl p-3 flex items-center justify-between ${!unlocked ? 'opacity-45' : ''} ${isRunning ? 'border-emerald-400' : ''}">
+            <div class="space-y-0.5 pr-2">
+              <div class="text-sm font-semibold text-slate-100">${ITEMS[act.out].icon} ${act.name}</div>
+              <div class="text-[11px] text-slate-400">Lv.${act.lv} • +${activeXp} XP • ${(act.time/1000).toFixed(1)}s${rareStr}</div>
+              <div class="text-[11px] text-sky-300">${reqStr}</div>
+            </div>
+            <button ${!unlocked ? "disabled" : ""} onclick="startSkill('${selectedSkill}','${act.id}')"
+              class="osrs-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold ${isRunning ? 'bg-emerald-500 text-slate-950' : 'bg-amber-500 text-slate-950'}">
+              ${!unlocked ? `Lv.${act.lv}` : isRunning ? "Active" : "Train"}
+            </button>
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "combat") {
+    const stats = getPlayerStats();
+    const foods = ["food_t1", "food_t2", "food_t3", "food_t4"];
+    const potions = ["None", "pot_auto", "pot_skill", "pot_crit", "pot_def"];
+    const pHpPct = Math.max(0, Math.min(100, (combatState.playerHp / stats.maxHp) * 100));
+    const activeMon = state.currentTask?.type === "combat" ? MONSTERS.find(m => m.id === state.currentTask.monsterId) : null;
+    const mHpPct = activeMon ? Math.max(0, Math.min(100, (combatState.monsterHp / activeMon.hp) * 100)) : 0;
+
+    root.innerHTML = `
+      <!-- 5 COMBAT SKILLS BAR -->
+      <div class="grid grid-cols-5 gap-1.5 text-center">
+        <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">❤️ HP</div><div class="text-xs font-bold text-rose-400">Lv.${getLevel(state.skills.hp)}</div></div>
+        <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">⚔️ Atk</div><div class="text-xs font-bold text-amber-400">Lv.${getLevel(state.skills.atk)}</div></div>
+        <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🛡️ Def</div><div class="text-xs font-bold text-emerald-400">Lv.${getLevel(state.skills.def)}</div></div>
+        <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🏹 Rng</div><div class="text-xs font-bold text-sky-400">Lv.${getLevel(state.skills.range)}</div></div>
+        <div class="osrs-panel rounded-xl py-1.5 px-1"><div class="text-[10px] text-slate-400">🔮 Mag</div><div class="text-xs font-bold text-purple-400">Lv.${getLevel(state.skills.mage)}</div></div>
+      </div>
+
+      <!-- STYLE SWITCHER + TRAIN DEFENSE TOGGLE -->
+      <div class="osrs-panel rounded-xl p-3 space-y-2">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-bold text-amber-400 uppercase tracking-wider">Combat Style</span>
+          <label class="flex items-center gap-1.5 text-[11px] text-emerald-300 font-semibold cursor-pointer">
+            <input type="checkbox" ${state.trainDefense ? "checked" : ""} onchange="state.trainDefense=this.checked;saveState();render()" class="rounded accent-emerald-500">
+            🛡️ Train Defense (50% XP)
+          </label>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+          ${Object.values(COMBAT_MODES).map(m => `
+            <button onclick="state.combatMode='${m.id}';saveState();render()"
+              class="p-2 rounded-xl border text-center ${state.combatMode===m.id ? 'border-amber-400 bg-amber-500/15 text-amber-300' : 'border-slate-800 bg-slate-900 text-slate-400'}">
+              <div class="text-base">${m.icon}</div>
+              <div class="text-[10px] font-bold leading-tight mt-0.5">${m.name}</div>
+            </button>
+          `).join("")}
+        </div>
+        <p class="text-[11px] text-slate-400">${COMBAT_MODES[state.combatMode].desc}</p>
+      </div>
+
+      <!-- VITALS, FOOD & SKILL POTIONS -->
+      <div class="osrs-panel rounded-xl p-3 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="font-bold text-emerald-400 text-xs">Player HP: ${combatState.playerHp}/${stats.maxHp}</span>
+          <span class="text-[11px] text-slate-400">Auto: <b class="text-amber-300">${stats.autoMaxHit}</b> • Skill: <b class="text-purple-300">${stats.skillMaxHit}</b> • Crit: <b class="text-sky-300">${stats.bonuses.critChance}%</b></span>
+        </div>
+        <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
+          <div class="bg-emerald-500 h-full transition-all duration-150" style="width:${pHpPct}%"></div>
+        </div>
+        ${activeMon ? `
+        <div class="pt-1 space-y-1">
+          <div class="flex justify-between text-[11px] text-rose-300 font-semibold">
+            <span>🎯 ${activeMon.name}</span>
+            <span>${combatState.monsterHp}/${activeMon.hp} HP • ${combatState.lastLog}</span>
+          </div>
+          <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+            <div class="bg-rose-500 h-full transition-all duration-150" style="width:${mHpPct}%"></div>
+          </div>
+        </div>` : ""}
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <div>
+            <div class="text-[10px] text-slate-400 mb-1">Auto-Eat Food:</div>
+            <div class="grid grid-cols-4 gap-1">
+              ${foods.map(fid => `<button onclick="state.selectedFood='${fid}';render()"
+                class="p-1 rounded border text-[9px] text-center ${state.selectedFood===fid ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-400'}">
+                <div>+${ITEMS[fid].heal}</div>
+                <div>(${state.bank[fid]||0})</div>
+              </button>`).join("")}
+            </div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-400 mb-1">Active Potion (1/kill):</div>
+            <select onchange="state.selectedPotion=this.value;saveState();render()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-[11px] text-purple-200">
+              ${potions.map(pid => `<option value="${pid}" ${state.selectedPotion===pid?"selected":""}>${pid === "None" ? "No Potion" : `${ITEMS[pid].name} (${state.bank[pid]||0})`}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- CAMPS & MONSTERS -->
+      <div class="space-y-2">
+        ${MONSTERS.map(m => {
+          const isFighting = state.currentTask?.monsterId === m.id;
+          const dropList = m.drops.map(d => `${ITEMS[d.item].icon} ${ITEMS[d.item].name} (1/${d.chance})`).join(" • ");
+          return `<div class="osrs-panel rounded-xl p-3 flex items-center justify-between ${isFighting ? 'border-rose-500' : ''}">
+            <div class="space-y-0.5 pr-2">
+              <div class="text-sm font-bold text-slate-100">${m.name} <span class="text-xs text-amber-400">Lv.${m.lv}</span></div>
+              <div class="text-[11px] text-slate-400">HP: ${m.hp} • Max Hit: ${m.maxHit} • Clears: ${(state.kills[m.id]||0).toLocaleString()}</div>
+              <div class="text-[10px] text-amber-300/90">${dropList}</div>
+            </div>
+            <button onclick="${isFighting ? 'stopTask()' : `startCombat('${m.id}')`}"
+              class="osrs-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold ${isFighting ? 'bg-rose-600 text-white' : 'bg-amber-500 text-slate-950'}">
+              ${isFighting ? "Leave" : "Farm"}
+            </button>
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "quests") {
+    root.innerHTML = `
+      <div class="osrs-panel rounded-xl p-3 flex justify-between items-center">
+        <span class="font-bold text-amber-400 text-sm">📜 Adventure Quests</span>
+        <span class="text-xs font-bold text-emerald-400">${state.completedQuests.length} / ${QUESTS.length} Done</span>
+      </div>
+      <div class="space-y-2">
+        ${QUESTS.map(q => {
+          const done = state.completedQuests.includes(q.id);
+          const ready = !done && q.check(state);
+          return `<div class="osrs-panel rounded-xl p-3 space-y-1.5 ${done ? 'opacity-50 border-emerald-500/40' : ready ? 'border-amber-400' : ''}">
+            <div class="flex justify-between items-start gap-2">
+              <div class="text-sm font-bold text-slate-100">${done ? "✅" : "📜"} ${q.title}</div>
+              ${done ? `<span class="text-[11px] text-emerald-400 font-bold">Completed</span>`
+                : ready ? `<button onclick="claimQuest('${q.id}')" class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold">Claim</button>`
+                : `<span class="text-[11px] text-slate-400">In Progress</span>`}
+            </div>
+            <p class="text-xs text-slate-400">${q.desc}</p>
+            <div class="flex justify-between text-[11px] pt-1 border-t border-slate-800">
+              <span class="text-sky-300">${q.progress(state)}</span>
+              <span class="text-amber-300">${q.rewardText}</span>
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "bank") {
+    const owned = Object.entries(state.bank).filter(([, qty]) => qty > 0);
+    root.innerHTML = `
+      <div class="osrs-panel rounded-xl p-3 space-y-2 border-purple-500/40">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-bold text-purple-300">✨ Auto-Dismantle Filter</span>
+          <span class="text-[11px] text-slate-400">Dust: <b class="text-purple-300">${state.dust}</b></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-[11px]">
+          <div>
+            <label class="text-slate-400 block mb-1">Dismantle Up To:</label>
+            <select onchange="state.autoDismantleMax=this.value;saveState()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              ${["None", "Common", "Uncommon", "Rare"].map(r => `<option value="${r}" ${state.autoDismantleMax===r?"selected":""}>${r === "None" ? "Off (Keep All)" : r}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-1">Protect Sub-Stat:</label>
+            <select onchange="state.protectStat=this.value;saveState()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+              <option value="None" ${state.protectStat==="None"?"selected":""}>None</option>
+              ${SUBSTAT_POOL.map(s => `<option value="${s.key}" ${state.protectStat===s.key?"selected":""}>${s.label}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="text-xs font-bold text-amber-400 px-1">⚔️ Gear Armory (${state.gearBag.length} pieces)</div>
+        ${state.gearBag.length === 0 ? `<div class="osrs-panel rounded-xl p-3 text-center text-xs text-slate-500">Forge weapons/armor in Smithing or farm camps for rolled gear!</div>`
+          : state.gearBag.map(g => renderGearCard(g)).join("")}
+      </div>
+
+      <div class="space-y-2">
+        <div class="text-xs font-bold text-sky-400 px-1">🎒 Resources, Potions & Food (${owned.length})</div>
+        ${owned.map(([id, qty]) => {
+          const it = ITEMS[id];
+          return `<div class="osrs-panel rounded-xl p-2.5 flex items-center justify-between">
+            <div class="pr-2">
+              <div class="text-sm font-semibold">${it.icon} ${it.name} <span class="text-amber-400">x${qty.toLocaleString()}</span></div>
+              <div class="text-[11px] text-slate-400">${it.cat}${it.buffText ? ` • ${it.buffText}` : ""} • Value: ${it.val}g</div>
+            </div>
+            ${it.val > 0 ? `<div class="flex gap-1.5 shrink-0">
+              <button onclick="sellItem('${id}',1)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs text-amber-300 font-semibold">Sell 1</button>
+              <button onclick="sellItem('${id}',${qty})" class="px-2.5 py-1.5 rounded-lg bg-amber-600/80 text-xs text-white font-semibold">All</button>
+            </div>` : `<span class="text-[11px] text-purple-300 px-2">Untradeable</span>`}
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "collog") {
+    const rares = Object.entries(ITEMS).filter(([, it]) => it.rare);
+    const unlockedCount = rares.filter(([id]) => (state.colLog[id] || 0) > 0).length;
+    root.innerHTML = `
+      <div class="osrs-panel rounded-xl p-3 flex justify-between items-center">
+        <span class="font-bold text-amber-400 text-sm">🏆 Rare Collection Log</span>
+        <span class="text-xs font-bold text-emerald-400">${unlockedCount} / ${rares.length} Unlocked</span>
+      </div>
+      <div class="grid grid-cols-1 gap-2">
+        ${rares.map(([id, it]) => {
+          const count = state.colLog[id] || 0;
+          return `<div class="osrs-panel rounded-xl p-3 flex items-center justify-between ${count > 0 ? 'border-amber-400/60' : 'opacity-45'}">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">${it.icon}</span>
+              <div>
+                <div class="text-sm font-bold ${count > 0 ? 'text-amber-300' : 'text-slate-400'}">${it.name}</div>
+                <div class="text-[11px] text-slate-400">${it.cat}</div>
+              </div>
+            </div>
+            <div class="text-xs font-bold ${count > 0 ? 'text-emerald-400' : 'text-slate-500'}">
+              ${count > 0 ? `Obtained (${count})` : "Locked"}
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  else if (currentTab === "social") {
+    const myTotal = Object.values(state.skills).reduce((s, xp) => s + getLevel(xp), 0);
+    const allPlayers = [
+      {
+        name: `${state.playerName} (You)`,
+        mode: COMBAT_MODES[state.combatMode].name,
+        totalLv: myTotal,
+        atk: getLevel(state.skills.atk),
+        range: getLevel(state.skills.range),
+        mage: getLevel(state.skills.mage),
+        def: getLevel(state.skills.def),
+        hp: getLevel(state.skills.hp),
+        isMe: true
+      },
+      ...NPC_PLAYERS
+    ].sort((a, b) => b.totalLv - a.totalLv);
+
+    const sellableBank = Object.entries(state.bank).filter(([id, qty]) => qty > 0 && ITEMS[id]?.val > 0);
+
+    root.innerHTML = `
+      <!-- MMO SUB-NAV -->
+      <div class="grid grid-cols-3 gap-1.5">
+        <button onclick="mmoSubTab='chat';render()" class="osrs-panel rounded-xl py-2 text-xs font-bold ${mmoSubTab==='chat'?'border-amber-400 text-amber-300':'text-slate-400'}">💬 Global Chat</button>
+        <button onclick="mmoSubTab='market';render()" class="osrs-panel rounded-xl py-2 text-xs font-bold ${mmoSubTab==='market'?'border-amber-400 text-amber-300':'text-slate-400'}">🏛️ Exchange</button>
+        <button onclick="mmoSubTab='hiscores';render()" class="osrs-panel rounded-xl py-2 text-xs font-bold ${mmoSubTab==='hiscores'?'border-amber-400 text-amber-300':'text-slate-400'}">📊 Hiscores</button>
+      </div>
+
+      ${mmoSubTab === "chat" ? `
+      <div class="osrs-panel rounded-xl p-3 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-bold text-emerald-400">🟢 5 Players Online • World 1</span>
+          <button onclick="const n=prompt('Enter your display name:',state.playerName);if(n&&n.trim()){state.playerName=n.trim().slice(0,16);saveState();render();}" class="text-[11px] text-sky-300 underline">Name: ${state.playerName}</button>
+        </div>
+        <div class="bg-slate-900 rounded-xl p-2.5 h-56 overflow-y-auto space-y-1.5 text-xs border border-slate-800">
+          ${state.chatLog.map(c => c.sys
+            ? `<div class="text-amber-300/90 text-[11px]">📢 <b>[${c.user}]</b> ${c.text}</div>`
+            : `<div><b class="text-sky-400">${c.user}:</b> <span class="text-slate-200">${c.text}</span></div>`
+          ).join("")}
+        </div>
+        <div class="flex gap-1.5">
+          <input id="chat-input" onkeydown="if(event.key==='Enter')sendChatMessage()" placeholder="Say something to World 1..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100" />
+          <button onclick="sendChatMessage()" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">Send</button>
+        </div>
+      </div>` : ""}
+
+      ${mmoSubTab === "market" ? `
+      <div class="osrs-panel rounded-xl p-3 space-y-2 border-amber-500/40">
+        <div class="text-xs font-bold text-amber-400">🏛️ List Item on Grand Exchange</div>
+        ${sellableBank.length > 0 ? `
+        <div class="grid grid-cols-3 gap-1.5 text-xs">
+          <select id="ge-sell-item" class="col-span-3 bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200">
+            ${sellableBank.map(([id, qty]) => `<option value="${id}">${ITEMS[id].icon} ${ITEMS[id].name} (Have: ${qty})</option>`).join("")}
+          </select>
+          <input id="ge-sell-qty" type="number" min="1" value="1" placeholder="Qty" class="bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200" />
+          <input id="ge-sell-price" type="number" min="1" value="25" placeholder="Gold ea" class="bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-slate-200" />
+          <button onclick="listMarketItem()" class="rounded-lg bg-emerald-500 text-slate-950 font-bold">List</button>
+        </div>` : `<div class="text-[11px] text-slate-400">Gather resources or brew potions to list items!</div>`}
+      </div>
+
+      <div class="space-y-2">
+        <div class="text-xs font-bold text-sky-400 px-1">Active Market Listings (${state.marketListings.length})</div>
+        ${state.marketListings.map(l => {
+          const it = ITEMS[l.itemId];
+          const total = l.qty * l.priceEach;
+          return `<div class="osrs-panel rounded-xl p-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-bold">${it.icon} ${it.name} <span class="text-amber-400">x${l.qty}</span></div>
+              <div class="text-[11px] text-slate-400">Seller: ${l.seller} • ${l.priceEach}g each</div>
+            </div>
+            <button onclick="buyMarketItem('${l.id}')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold">Buy (${total}g)</button>
+          </div>`;
+        }).join("")}
+      </div>` : ""}
+
+      ${mmoSubTab === "hiscores" ? `
+      <div class="osrs-panel rounded-xl p-3 space-y-2">
+        <div class="text-xs font-bold text-amber-400">📊 World 1 Total Level Hiscores</div>
+        <div class="space-y-1.5">
+          ${allPlayers.map((p, i) => `
+            <div class="p-2.5 rounded-xl bg-slate-900 border ${p.isMe ? 'border-amber-400' : 'border-slate-800'} flex items-center justify-between text-xs">
+              <div>
+                <div class="font-bold ${p.isMe ? 'text-amber-300' : 'text-slate-100'}">#${i + 1} ${p.name} <span class="text-[10px] text-slate-400">(${p.mode})</span></div>
+                <div class="text-[10px] text-slate-400 mt-0.5">❤️${p.hp} ⚔️${p.atk} 🛡️${p.def} 🏹${p.range} 🔮${p.mage}</div>
+              </div>
+              <div class="text-right">
+                <div class="text-xs font-bold text-sky-300">Total ${p.totalLv}</div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>` : ""}
+
+      <div class="osrs-panel rounded-xl p-3 space-y-2">
+        <div class="text-xs font-bold text-slate-300">💾 Save Backup & Reset</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportSave()" class="py-2 rounded-xl bg-slate-800 text-xs font-bold text-sky-300">Copy Save Code</button>
+          <button onclick="importSave()" class="py-2 rounded-xl bg-slate-800 text-xs font-bold text-emerald-300">Paste Save Code</button>
+        </div>
+        <button onclick="if(confirm('Reset all RuneIdle progress?')){localStorage.removeItem('runeidle_save_v1');location.reload();}"
+          class="w-full py-2 rounded-xl bg-rose-950/70 border border-rose-800 text-xs text-rose-300 font-semibold">
+          Hard Reset Save
+        </button>
+      </div>
+    `;
+  }
+}
+
+function exportSave() {
+  saveState();
+  const code = btoa(JSON.stringify(state));
+  navigator.clipboard?.writeText(code);
+  showBanner("💾 Save code copied to clipboard!");
+}
+
+function importSave() {
+  const code = prompt("Paste your RuneIdle save code:");
+  if (!code) return;
+  try {
+    state = { ...structuredClone(DEFAULT_STATE), ...JSON.parse(atob(code)) };
+    saveState();
+    render();
+    showBanner("✅ Save restored!");
+  } catch { alert("Invalid save code."); }
+}
+
+// ==================== BOOT ====================
+updatePresenceBadge();
+if (state.currentTask) {
+  const label = state.currentTask.type === "skill"
+    ? `Training ${state.currentTask.skill.toUpperCase()}`
+    : `Farming ${MONSTERS.find(m => m.id === state.currentTask.monsterId)?.name || "Camp"}`;
+  document.getElementById("active-status").textContent = label;
+}
+processOfflineProgress();
+render();
+</script>
+</body>
+</html>
