@@ -11,7 +11,6 @@
     .parchment-card { background: linear-gradient(180deg, #fbf3e2 0%, #efe1c4 100%); color: #1e293b; border: 2px solid #cfa152; box-shadow: 0 4px 14px rgba(0,0,0,0.45); }
     .chat-box { background: linear-gradient(180deg, rgba(247,243,235,0.95) 0%, rgba(235,228,214,0.95) 100%); color: #1e293b; border: 2px solid #b48a4a; }
     .atk-btn { background: linear-gradient(180deg, #3b5998 0%, #1e293b 50%, #0f172a 100%); border: 2px solid #d4af37; box-shadow: 0 0 18px rgba(212,175,55,0.25); }
-    .mine-btn { background: linear-gradient(180deg, #475569 0%, #1e293b 100%); border: 2px solid #cbd5e1; box-shadow: 0 0 14px rgba(148,163,184,0.25); }
     .chop-btn { background: linear-gradient(180deg, #15803d 0%, #052e16 100%); border: 2px solid #86efac; box-shadow: 0 0 14px rgba(74,222,128,0.25); }
     .map-frame { background: linear-gradient(180deg, #f6ebd4 0%, #e7d4ae 100%); color: #1e293b; border: 3px solid #c99b4e; box-shadow: 0 12px 30px rgba(0,0,0,0.75); }
     canvas { touch-action: none; }
@@ -24,6 +23,10 @@
   <main id="main-view" class="min-h-screen pb-16"></main>
 
   <div id="xp-popup" class="hidden fixed bottom-28 right-2.5 z-40 max-w-[190px] w-full pointer-events-none"></div>
+
+  <div id="recap-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+    <div id="recap-card" class="parchment-card rounded-2xl w-full max-w-sm p-3.5 space-y-2.5 text-xs text-slate-900"></div>
+  </div>
 
   <div id="starter-modal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
     <div class="mmo-card rounded-2xl p-4 max-w-sm w-full space-y-3 border-amber-400/60">
@@ -59,6 +62,7 @@
 <script>
 const MAX_SKILL_LV = 120;
 const MAX_COMBAT_LV = 250;
+const IDLE_CAP_MS = 12 * 60 * 60 * 1000;
 const XP_CURVE = [0, 0];
 for (let l = 2; l <= MAX_COMBAT_LV; l++) XP_CURVE.push(Math.floor(45 * Math.pow(l - 1, 1.78)));
 function lvFromXp(xp, cap = MAX_COMBAT_LV) {
@@ -72,6 +76,14 @@ const STYLES = {
   range: { name: "Ranged", icon: "🏹", autoM: 1.2, spM: 1.5, crit: 18 },
   mage: { name: "Magic", icon: "🔮", autoM: 0.95, spM: 1.85, crit: 11 }
 };
+
+const COMBAT_SKILLS = [
+  { key: "atk", label: "Attack", icon: "⚔️", style: "melee" },
+  { key: "mage", label: "Magic", icon: "🔮", style: "mage" },
+  { key: "hp", label: "HP", icon: "❤️" },
+  { key: "range", label: "Range", icon: "🏹", style: "range" },
+  { key: "def", label: "Defense", icon: "🛡️", togglesDef: true }
+];
 
 const GEAR_SLOTS = ["Helm", "Body", "Legs", "Weapon", "Offhand", "Necklace", "Ring", "Bracelet"];
 const RARITIES = [
@@ -263,6 +275,8 @@ const defState = () => ({
   showXp: false,
   menuSection: "quests",
   homeOverlay: "none",
+  idleRemainingMs: IDLE_CAP_MS,
+  lastActiveAt: Date.now(),
   skills: { woodcutting: 0, mining: 0, smithing: 0, fishing: 0, cooking: 0, herbalism: 0, hp: XP_CURVE[10], atk: 0, def: 0, range: 0, mage: 0 },
   bank: { food_t1: 15, fish_t1: 6, ore_t1: 4, log_t1: 4, arrow_t1: 30, rune_t1: 30 },
   gearBag: [],
@@ -295,8 +309,12 @@ function safeLoad() {
       style: STYLES[p.style] ? p.style : "melee",
       worldId: WORLDS.some(w => w.id === p.worldId) ? p.worldId : "map1",
       campId: MAP_NODES.some(c => c.id === p.campId) ? p.campId : "t1_camp",
-      prof: PROFESSIONS[p.prof] ? p.prof : "mining",
-      menuSection: ["quests", "pets", "log", "settings", "market"].includes(p.menuSection) ? p.menuSection : "quests",
+      prof: PROFESSIONS[p.prof] || COMBAT_SKILLS.some(c => c.key === p.prof) ? p.prof : "mining",
+      menuSection: ["quests", "pets", "log", "market", "timer", "settings"].includes(p.menuSection) ? p.menuSection : "quests",
+      idleRemainingMs: typeof p.idleRemainingMs === "number" && !Number.isNaN(p.idleRemainingMs)
+        ? Math.max(0, Math.min(IDLE_CAP_MS, p.idleRemainingMs))
+        : IDLE_CAP_MS,
+      lastActiveAt: typeof p.lastActiveAt === "number" && !Number.isNaN(p.lastActiveAt) ? p.lastActiveAt : Date.now(),
       skills: { ...base.skills, ...(p.skills && typeof p.skills === "object" ? p.skills : {}) },
       bank: p.bank && typeof p.bank === "object" ? p.bank : base.bank,
       gearBag: Array.isArray(p.gearBag) ? p.gearBag.filter(g => g && ITEMS[g.baseId]) : [],
@@ -319,6 +337,7 @@ let playerHp = 100;
 let pulseTimer = 0;
 let oreFloats = [];
 let dmgFloats = [];
+let pendingRecap = null;
 
 let px = 680, py = 520;
 let camZoom = 0.88;
@@ -356,6 +375,27 @@ function makeStationaryMobs() {
 }
 let mobs = makeStationaryMobs();
 let activeMobIdx = 0;
+
+function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+}
+
+function isIdleTimerActive() {
+  if (!state.task) return false;
+  if ((state.idleRemainingMs || 0) <= 0) return false;
+  if (state.task.type === "combat") return !isInTown();
+  if (state.task.type === "skill") {
+    if (state.prof === "mining" || state.prof === "woodcutting") {
+      return isActionInFieldRange(state.prof, state.task.actionId);
+    }
+    return true;
+  }
+  return false;
+}
 
 function clampCam() {
   const visW = VIEW_W / camZoom;
@@ -460,26 +500,6 @@ function startSkillAction(profKey, actionId, nodeLabel) {
   render();
 }
 
-function toggleMineNearbyRock() {
-  if (isInTown()) {
-    banner("Head out to the Mining Quarry to mine rocks.");
-    return;
-  }
-  const rock = nearestOreInRange();
-  if (!rock) {
-    banner("Move closer to an ore rock to mine.");
-    return;
-  }
-  if (state.task?.type === "skill" && state.task.actionId === rock.actionId) {
-    state.task = null;
-    banner(`Stopped mining ${rock.label}.`);
-    save();
-    render();
-    return;
-  }
-  startSkillAction("mining", rock.actionId, rock.label);
-}
-
 function toggleChopNearbyTree() {
   if (isInTown()) {
     banner("Head out to the Timber Grove to chop trees.");
@@ -559,6 +579,10 @@ function onArenaPointerUp(e) {
     }
   });
   if (hitNode) {
+    if (hitNode.kind === "ore" && Math.hypot(hitNode.x - px, hitNode.y - py) > NODE_RADIUS) {
+      banner(`Move within range of ${hitNode.label} to mine it.`);
+      return;
+    }
     startSkillAction(hitNode.prof, hitNode.actionId, hitNode.label);
     return;
   }
@@ -618,15 +642,17 @@ function lockNearestMob() {
 }
 
 function updateMovement() {
-  const speed = 5.4;
+  const speed = 11.5;
   if (walkGoal) {
     const dx = walkGoal.x - px;
     const dy = walkGoal.y - py;
     const dist = Math.hypot(dx, dy);
-    if (dist > 4) {
+    if (dist > speed) {
       px += (dx / dist) * speed;
       py += (dy / dist) * speed;
     } else {
+      px = walkGoal.x;
+      py = walkGoal.y;
       walkGoal = null;
     }
   }
@@ -683,17 +709,18 @@ function mobsInCircle() {
   return mobs.filter(m => Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 18);
 }
 
-function respawnAtSpawn() {
+function respawnAtSpawn(reasonMsg = "") {
   const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
   const st = stats();
   px = world.townSpawn.x;
   py = world.townSpawn.y;
+  state.campId = "town";
   playerHp = Math.max(20, Math.round(st.maxHp * 0.6));
   walkGoal = null;
   pendingTap = null;
   freeCam = false;
   if (state.task?.type === "combat") state.task = null;
-  banner(`💀 Defeated — returned to ${world.townSpawn.label} spawn.`);
+  if (reasonMsg) banner(reasonMsg);
   save();
   render();
 }
@@ -708,7 +735,136 @@ function banner(msg) {
 }
 
 function save() {
+  state.lastActiveAt = Date.now();
   try { localStorage.setItem("pocket_field_v8", JSON.stringify(state)); } catch {}
+}
+
+function showRecapModal(recap) {
+  const modal = document.getElementById("recap-modal");
+  const card = document.getElementById("recap-card");
+  if (!modal || !card || !recap) return;
+  card.innerHTML = `
+    <div class="flex justify-between items-center">
+      <span class="font-extrabold text-sm text-amber-950">⏱️ Return Recap</span>
+      <button onclick="dismissRecap()" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
+    </div>
+    <div class="p-2.5 rounded-xl bg-white/85 border border-amber-800/20 space-y-1">
+      <div><b>Away:</b> ${formatDuration(recap.awayMs)} • <b>Idle Credited:</b> ${formatDuration(recap.creditedMs)}</div>
+      <div><b>Status:</b> ${recap.statusText}</div>
+      <div><b>XP Gained:</b> +${recap.xpGained.toLocaleString()} XP • <b>Gold:</b> +${recap.goldGained.toLocaleString()}g • <b>Kills:</b> +${recap.killsGained}</div>
+      <div><b>Items Gained:</b> ${recap.itemsSummary}</div>
+      <div><b>12h Timer Left:</b> ${formatDuration(state.idleRemainingMs)}</div>
+    </div>
+    <button onclick="dismissRecap()" class="w-full py-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold">Continue</button>
+  `;
+  modal.classList.remove("hidden");
+}
+
+function dismissRecap() {
+  pendingRecap = null;
+  const modal = document.getElementById("recap-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function processOfflineIdle(now = Date.now()) {
+  const prevActive = typeof state.lastActiveAt === "number" ? state.lastActiveAt : now;
+  const awayMs = Math.max(0, now - prevActive);
+  state.lastActiveAt = now;
+
+  if (awayMs < 3000) return;
+
+  const timerWasActive = isIdleTimerActive();
+  const creditedMs = timerWasActive ? Math.min(awayMs, IDLE_CAP_MS, state.idleRemainingMs || 0) : 0;
+  let xpGained = 0;
+  let goldGained = 0;
+  let killsGained = 0;
+  const gainedCounts = {};
+  let diedDuringAfk = false;
+  let statusText = "Paused in spawn or no active task (0h timer used).";
+
+  const recordItem = (id, q = 1) => {
+    addLoot(id, q);
+    gainedCounts[id] = (gainedCounts[id] || 0) + q;
+  };
+
+  if (creditedMs > 0 && state.task) {
+    state.idleRemainingMs = Math.max(0, (state.idleRemainingMs || 0) - creditedMs);
+    const effSec = (creditedMs / 1000) * 0.7;
+
+    if (state.task.type === "skill") {
+      const act = Object.values(PROFESSIONS).flat().find(a => a.id === state.task.actionId);
+      if (act) {
+        let cycles = Math.floor((effSec * 1000) / act.ms);
+        if (act.req) {
+          for (const [k, v] of Object.entries(act.req)) {
+            cycles = Math.min(cycles, Math.floor((state.bank[k] || 0) / v));
+          }
+          if (cycles > 0) {
+            for (const [k, v] of Object.entries(act.req)) state.bank[k] -= v * cycles;
+          }
+        }
+        if (cycles > 0) {
+          xpGained = cycles * act.xp;
+          state.skills[state.prof] = (state.skills[state.prof] || 0) + xpGained;
+          recordItem(act.out, cycles * act.q);
+        }
+        statusText = `Idle ${state.prof} (${act.name}) for ${formatDuration(creditedMs)}.`;
+      }
+    } else if (state.task.type === "combat") {
+      const camp = MAP_NODES.find(c => c.id === state.campId) || MAP_NODES[1];
+      const st = stats();
+      const mobCount = Math.max(1, mobsInCircle().length);
+      const secPerKill = Math.max(1.5, camp.hp / Math.max(2, st.autoMax * 1.4));
+      const maxSurvivableKills = Math.max(1, Math.floor((playerHp + totalCookedFood() * 14) / Math.max(1, camp.maxHit - Math.floor(st.def * 0.15))));
+      const potentialKills = Math.floor(effSec / secPerKill);
+
+      if (camp.maxHit > 0 && potentialKills > maxSurvivableKills) {
+        killsGained = maxSurvivableKills;
+        diedDuringAfk = true;
+        statusText = "Died during AFK and returned to town spawn.";
+      } else {
+        killsGained = potentialKills;
+        statusText = `Idle combat at ${camp.name} for ${formatDuration(creditedMs)}.`;
+      }
+
+      if (killsGained > 0) {
+        state.totalKills += killsGained;
+        xpGained = killsGained * camp.xp;
+        goldGained = killsGained * Math.round((camp.gold[0] + camp.gold[1]) / 2);
+        state.gold += goldGained;
+        const offKey = state.style === "range" ? "range" : state.style === "mage" ? "mage" : "atk";
+        state.skills[offKey] = (state.skills[offKey] || 0) + xpGained;
+        state.skills.hp = (state.skills.hp || 0) + Math.round(xpGained * 0.35);
+        if (state.trainDef) state.skills.def = (state.skills.def || 0) + Math.round(xpGained * 0.35);
+
+        const foodUsed = Math.min(totalCookedFood(), Math.floor(killsGained * 0.25));
+        let remFood = foodUsed;
+        const foodOrder = ["food_t1", "food_t1b", "food_t2", "food_t2b", "food_t3", "food_t3b", "food_t4", "food_t5"];
+        for (const fk of foodOrder) {
+          if (remFood <= 0) break;
+          const take = Math.min(remFood, state.bank[fk] || 0);
+          state.bank[fk] -= take;
+          remFood -= take;
+        }
+
+        for (const d of camp.drops) {
+          const expected = Math.floor(killsGained / d.c);
+          if (expected > 0) recordItem(d.item, expected);
+        }
+      }
+      if (diedDuringAfk) {
+        respawnAtSpawn();
+      }
+    }
+  }
+
+  const itemKeys = Object.keys(gainedCounts);
+  const itemsSummary = itemKeys.length
+    ? itemKeys.map(k => `${ITEMS[k]?.icon || ""} ${ITEMS[k]?.name || k} x${gainedCounts[k]}`).join(", ")
+    : "None";
+
+  pendingRecap = { awayMs, creditedMs, xpGained, goldGained, killsGained, itemsSummary, statusText };
+  save();
 }
 
 function pickStarter(style) {
@@ -1076,6 +1232,18 @@ function stepTick() {
   const mult = document.visibilityState === "visible" ? 1.15 : 1.0;
   let inventoryOrSkillChanged = false;
 
+  if (isIdleTimerActive()) {
+    state.idleRemainingMs = Math.max(0, (state.idleRemainingMs || 0) - 100);
+    if (state.idleRemainingMs <= 0) {
+      state.task = null;
+      tickMs = 0;
+      banner("⏱️ 12-hour idle timer finished.");
+      save();
+      render();
+      return;
+    }
+  }
+
   if (state.task?.type === "combat" && !isInTown()) {
     const camp = MAP_NODES.find(c => c.id === state.campId) || MAP_NODES[1];
     const st = stats();
@@ -1141,7 +1309,7 @@ function stepTick() {
         playerHp = Math.max(0, playerHp - mDmg);
         addDmgFloat(px, py - 34, `-${mDmg}`, "#f87171");
         if (playerHp <= 0) {
-          respawnAtSpawn();
+          respawnAtSpawn("💀 Defeated — returned to town spawn.");
           return;
         }
 
@@ -1200,6 +1368,8 @@ function stepTick() {
   if (tab === "combat") {
     drawArena();
   } else if (inventoryOrSkillChanged && (tab === "gear" || tab === "bag" || tab === "skills")) {
+    render();
+  } else if (tab === "menu" && state.menuSection === "timer") {
     render();
   }
   renderXpPopup();
@@ -1263,7 +1433,7 @@ function travelToTownSpawn() {
   pendingTap = null;
   enforceRangeForActiveTask();
   state.homeOverlay = "none";
-  banner(`🏰 Traveled to ${world.townSpawn.label} spawn (Safe Zone).`);
+  banner(`🏰 Traveled to ${world.townSpawn.label} spawn (Safe Zone — timer paused).`);
   save();
   render();
 }
@@ -1306,6 +1476,16 @@ function travelToWorldMap(worldId) {
   render();
 }
 
+function selectCombatSkill(csKey) {
+  const cs = COMBAT_SKILLS.find(c => c.key === csKey);
+  if (!cs) return;
+  state.prof = csKey;
+  if (cs.style) state.style = cs.style;
+  if (cs.togglesDef) state.trainDef = !state.trainDef;
+  save();
+  render();
+}
+
 function totalCookedFood() {
   return Object.entries(state.bank).reduce((sum, [id, q]) => {
     return ITEMS[id]?.cat === "Food" ? sum + (q || 0) : sum;
@@ -1324,8 +1504,6 @@ function render() {
 
     if (tab === "combat") {
       const inCircleCount = mobsInCircle().length;
-      const nearbyRock = !inTown ? nearestOreInRange() : null;
-      const miningThisRock = nearbyRock && state.task?.type === "skill" && state.task.actionId === nearbyRock.actionId;
       const nearbyTree = !inTown ? nearestTreeInRange() : null;
       const choppingThisTree = nearbyTree && state.task?.type === "skill" && state.task.actionId === nearbyTree.actionId;
       const xpProg = Math.min(100, (((state.totalKills || 0) % 10) / 10) * 100 + 25);
@@ -1344,7 +1522,7 @@ function render() {
           <div class="absolute top-2 inset-x-2 flex items-center justify-between gap-1 text-[10px] font-bold pointer-events-none z-10">
             <div class="flex items-center gap-1.5 bg-black/70 px-2 py-1 rounded-lg border border-amber-500/40 pointer-events-auto">
               <span class="text-amber-400 font-extrabold">POCKET 2D</span>
-              <button onclick="if(freeCam){freeCam=false;clampCam();drawArena();render();}else{state.menuSection='settings';setTab('menu');}" class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40">${freeCam ? "Re-Center" : "Settings"}</button>
+              <button onclick="if(freeCam){freeCam=false;clampCam();drawArena();render();}else{state.menuSection='timer';setTab('menu');}" class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40">${freeCam ? "Re-Center" : formatDuration(state.idleRemainingMs)}</button>
             </div>
             <div class="flex items-center gap-1.5 bg-black/70 px-2 py-1 rounded-lg border border-amber-500/40 pointer-events-auto">
               <button onclick="toggleXpPopup()" class="text-amber-300">XP</button>
@@ -1374,13 +1552,6 @@ function render() {
               <button onclick="state.homeOverlay = state.homeOverlay==='map'?'none':'map';render()" class="px-2.5 py-2 rounded-xl parchment-card text-[11px] font-extrabold shrink-0">
                 🗺️ Map
               </button>
-
-              ${nearbyRock ? `
-                <button onclick="toggleMineNearbyRock()" class="mine-btn px-2.5 py-2 rounded-2xl text-white font-extrabold text-xs flex items-center gap-1 shrink-0">
-                  <span>⛏️</span>
-                  <span>${miningThisRock ? "Mining..." : "Mine"}</span>
-                </button>
-              ` : ""}
 
               ${nearbyTree ? `
                 <button onclick="toggleChopNearbyTree()" class="chop-btn px-2.5 py-2 rounded-2xl text-white font-extrabold text-xs flex items-center gap-1 shrink-0">
@@ -1551,11 +1722,14 @@ function render() {
     }
 
     else if (tab === "skills") {
-      const keys = Object.keys(PROFESSIONS);
+      const profKeys = Object.keys(PROFESSIONS);
+      const isCombatSelected = COMBAT_SKILLS.some(c => c.key === state.prof);
+      const activeCombatMeta = COMBAT_SKILLS.find(c => c.key === state.prof) || COMBAT_SKILLS[0];
+      const cap = isCombatSelected ? MAX_COMBAT_LV : MAX_SKILL_LV;
       const xpVal = state.skills[state.prof] || 0;
-      const lv = lvFromXp(xpVal, MAX_SKILL_LV);
+      const lv = lvFromXp(xpVal, cap);
       const curFloor = XP_CURVE[lv] || 0;
-      const nextFloor = lv < MAX_SKILL_LV ? XP_CURVE[lv + 1] : xpVal + 1;
+      const nextFloor = lv < cap ? XP_CURVE[lv + 1] : xpVal + 1;
       const lvPct = Math.min(100, Math.max(0, ((xpVal - curFloor) / Math.max(1, nextFloor - curFloor)) * 100));
       const activeSkill = state.task?.type === "skill" ? Object.values(PROFESSIONS).flat().find(a => a.id === state.task.actionId) : null;
       const requiresFieldRange = state.prof === "mining" || state.prof === "woodcutting";
@@ -1569,7 +1743,7 @@ function render() {
 
           <div class="parchment-card rounded-2xl p-3 space-y-1.5">
             <div class="flex justify-between text-xs font-extrabold text-amber-950">
-              <span class="capitalize">${state.prof} Lv.${lv}</span>
+              <span class="capitalize">${activeCombatMeta.label} Lv.${lv}</span>
               <span>${xpVal.toLocaleString()} / ${nextFloor.toLocaleString()} XP (${lvPct.toFixed(0)}%)</span>
             </div>
             <div class="w-full h-2.5 rounded-full bg-amber-950/15 overflow-hidden">
@@ -1591,41 +1765,61 @@ function render() {
           ` : ""}
 
           <div class="grid grid-cols-3 gap-1.5">
-            ${keys.map(k => `<button onclick="state.prof='${k}';render()" class="parchment-card rounded-xl py-2 px-2 text-xs font-extrabold capitalize ${state.prof===k?'ring-2 ring-amber-500 text-amber-950':'text-slate-700'}">${k} (${lvFromXp(state.skills[k], MAX_SKILL_LV)})</button>`).join("")}
+            ${COMBAT_SKILLS.map(c => `<button onclick="selectCombatSkill('${c.key}')" class="parchment-card rounded-xl py-2 px-1.5 text-[11px] font-extrabold ${state.prof===c.key?'ring-2 ring-amber-500 text-amber-950':'text-slate-700'}">${c.icon} ${c.label} (${lvFromXp(state.skills[c.key], MAX_COMBAT_LV)})</button>`).join("")}
+            ${profKeys.map(k => `<button onclick="state.prof='${k}';render()" class="parchment-card rounded-xl py-2 px-2 text-[11px] font-extrabold capitalize ${state.prof===k?'ring-2 ring-amber-500 text-amber-950':'text-slate-700'}">${k} (${lvFromXp(state.skills[k], MAX_SKILL_LV)})</button>`).join("")}
           </div>
 
-          <div class="parchment-card rounded-2xl p-3 space-y-2">
-            <div class="flex justify-between items-center text-xs font-extrabold text-amber-950">
-              <span class="capitalize">${state.prof} Lv ${lv} • ${xpVal.toLocaleString()} XP</span>
-              <span>🪙 ${(state.gold || 0).toLocaleString()}</span>
-            </div>
-            ${PROFESSIONS[state.prof].map(a => {
-              const okLv = lv >= a.lv;
-              const active = state.task?.type === "skill" && state.task.actionId === a.id;
-              const inRange = !requiresFieldRange || isActionInFieldRange(state.prof, a.id);
-
-              let actionBadge = "";
-              if (active) {
-                actionBadge = `<button onclick="state.task=null;save();render()" class="px-3 py-1.5 rounded-xl font-extrabold bg-rose-600 text-white">Stop</button>`;
-              } else if (!okLv) {
-                actionBadge = `<span class="px-3 py-1.5 rounded-xl font-extrabold bg-slate-300 text-slate-700">Lv.${a.lv}</span>`;
-              } else if (requiresFieldRange) {
-                actionBadge = inRange
-                  ? `<button onclick="setTab('combat')" class="px-2.5 py-1.5 rounded-xl font-extrabold bg-emerald-700 text-white text-[11px]">In Range</button>`
-                  : `<span class="px-2.5 py-1.5 rounded-xl font-extrabold bg-amber-950/15 text-amber-950 text-[11px]">Out of Range</span>`;
-              } else {
-                actionBadge = `<button onclick="state.task={type:'skill',actionId:'${a.id}'};save();render()" class="px-3 py-1.5 rounded-xl font-extrabold bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950">Start</button>`;
-              }
-
-              return `<div class="p-2.5 rounded-xl bg-white/85 border border-amber-800/20 flex justify-between items-center text-xs text-slate-900 ${!okLv ? 'opacity-45' : ''}">
+          ${isCombatSelected ? `
+            <div class="parchment-card rounded-2xl p-3 space-y-2 text-xs text-slate-900">
+              <div class="flex justify-between items-center font-extrabold text-amber-950">
+                <span>${activeCombatMeta.icon} ${activeCombatMeta.label} Lv.${lv} • ${xpVal.toLocaleString()} XP</span>
+                <span>🪙 ${(state.gold || 0).toLocaleString()}</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-white/85 border border-amber-800/20 space-y-2">
                 <div>
-                  <div class="font-extrabold">${ITEMS[a.out].icon} ${a.name} ${a.tier ? `<span class="px-1 py-0.5 rounded bg-amber-200/80 text-[9px]">${a.tier}</span>` : ""}</div>
-                  <div class="text-[10px] text-slate-600">Lv.${a.lv} • +${a.xp} XP • ${(a.ms/1000).toFixed(1)}s${requiresFieldRange ? " • Field radius" : ""}</div>
+                  <div class="font-bold">Style: ${STYLES[state.style]?.name || "Melee"} • Max HP: ${st.maxHp} • DEF: ${st.def} • Def Bonus: ${state.trainDef ? "ON" : "OFF"}</div>
+                  <div class="text-[10px] text-slate-600">Combat XP comes from defeating enemies outside town.</div>
                 </div>
-                ${actionBadge}
-              </div>`;
-            }).join("")}
-          </div>
+                <div class="flex gap-1.5">
+                  ${activeCombatMeta.togglesDef ? `<button onclick="state.trainDef=!state.trainDef;save();render()" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-extrabold text-[11px]">${state.trainDef ? "Disable Def Train" : "Enable Def Train"}</button>` : ""}
+                  <button onclick="setTab('combat')" class="px-3 py-1.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-[11px]">Go to Field</button>
+                </div>
+              </div>
+            </div>
+          ` : `
+            <div class="parchment-card rounded-2xl p-3 space-y-2">
+              <div class="flex justify-between items-center text-xs font-extrabold text-amber-950">
+                <span class="capitalize">${state.prof} Lv ${lv} • ${xpVal.toLocaleString()} XP</span>
+                <span>🪙 ${(state.gold || 0).toLocaleString()}</span>
+              </div>
+              ${PROFESSIONS[state.prof].map(a => {
+                const okLv = lv >= a.lv;
+                const active = state.task?.type === "skill" && state.task.actionId === a.id;
+                const inRange = !requiresFieldRange || isActionInFieldRange(state.prof, a.id);
+
+                let actionBadge = "";
+                if (active) {
+                  actionBadge = `<button onclick="state.task=null;save();render()" class="px-3 py-1.5 rounded-xl font-extrabold bg-rose-600 text-white">Stop</button>`;
+                } else if (!okLv) {
+                  actionBadge = `<span class="px-3 py-1.5 rounded-xl font-extrabold bg-slate-300 text-slate-700">Lv.${a.lv}</span>`;
+                } else if (requiresFieldRange) {
+                  actionBadge = inRange
+                    ? `<button onclick="setTab('combat')" class="px-2.5 py-1.5 rounded-xl font-extrabold bg-emerald-700 text-white text-[11px]">In Range</button>`
+                    : `<span class="px-2.5 py-1.5 rounded-xl font-extrabold bg-amber-950/15 text-amber-950 text-[11px]">Out of Range</span>`;
+                } else {
+                  actionBadge = `<button onclick="state.task={type:'skill',actionId:'${a.id}'};save();render()" class="px-3 py-1.5 rounded-xl font-extrabold bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950">Start</button>`;
+                }
+
+                return `<div class="p-2.5 rounded-xl bg-white/85 border border-amber-800/20 flex justify-between items-center text-xs text-slate-900 ${!okLv ? 'opacity-45' : ''}">
+                  <div>
+                    <div class="font-extrabold">${ITEMS[a.out].icon} ${a.name} ${a.tier ? `<span class="px-1 py-0.5 rounded bg-amber-200/80 text-[9px]">${a.tier}</span>` : ""}</div>
+                    <div class="text-[10px] text-slate-600">Lv.${a.lv} • +${a.xp} XP • ${(a.ms/1000).toFixed(1)}s${requiresFieldRange ? " • Field radius" : ""}</div>
+                  </div>
+                  ${actionBadge}
+                </div>`;
+              }).join("")}
+            </div>
+          `}
         </div>
       `;
     }
@@ -1634,6 +1828,7 @@ function render() {
       const rares = Object.entries(ITEMS).filter(([, it]) => it.rare);
       const bankSellable = Object.entries(state.bank).filter(([id, q]) => q > 0 && ITEMS[id] && ITEMS[id].val > 0);
       const sec = state.menuSection || "quests";
+      const timerActive = isIdleTimerActive();
 
       main.innerHTML = `
         <div class="p-2.5 space-y-2.5 max-w-md mx-auto">
@@ -1645,13 +1840,29 @@ function render() {
             <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
           </div>
 
-          <div class="grid grid-cols-5 gap-1 text-[10px] font-extrabold">
-            <button onclick="state.menuSection='quests';save();render()" class="py-2 px-1 rounded-xl ${sec==='quests'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">📜 Quest</button>
-            <button onclick="state.menuSection='pets';save();render()" class="py-2 px-1 rounded-xl ${sec==='pets'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">🐾 Pet</button>
-            <button onclick="state.menuSection='log';save();render()" class="py-2 px-1 rounded-xl ${sec==='log'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">🏆 Log</button>
-            <button onclick="state.menuSection='market';save();render()" class="py-2 px-1 rounded-xl ${sec==='market'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">⚖️ Market</button>
-            <button onclick="state.menuSection='settings';save();render()" class="py-2 px-1 rounded-xl ${sec==='settings'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">⚙️ Setup</button>
+          <div class="grid grid-cols-6 gap-1 text-[10px] font-extrabold">
+            <button onclick="state.menuSection='quests';save();render()" class="py-2 px-1 rounded-xl ${sec==='quests'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">Quest</button>
+            <button onclick="state.menuSection='pets';save();render()" class="py-2 px-1 rounded-xl ${sec==='pets'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">Pet</button>
+            <button onclick="state.menuSection='log';save();render()" class="py-2 px-1 rounded-xl ${sec==='log'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">Log</button>
+            <button onclick="state.menuSection='market';save();render()" class="py-2 px-1 rounded-xl ${sec==='market'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">Market</button>
+            <button onclick="state.menuSection='timer';save();render()" class="py-2 px-1 rounded-xl ${sec==='timer'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">Timer</button>
+            <button onclick="state.menuSection='settings';save();render()" class="py-2 px-1 rounded-xl ${sec==='settings'?'bg-amber-500 text-slate-950':'parchment-card text-slate-800'}">Setup</button>
           </div>
+
+          ${sec === "timer" ? `
+            <div class="parchment-card rounded-2xl p-3 space-y-2.5 text-xs text-slate-900">
+              <div class="font-extrabold text-amber-950">⏱️ 12-Hour Idle Timer</div>
+              <div class="p-3 rounded-xl bg-white/85 border border-amber-800/20 space-y-1">
+                <div class="text-base font-extrabold text-slate-900">${formatDuration(state.idleRemainingMs)} left</div>
+                <div><b>Status:</b> ${timerActive ? "Active (counting down while doing task)" : inTown ? "Paused — sitting in town spawn" : state.task ? "Paused — out of node radius" : "Idle — no active task"}</div>
+                <div class="text-[10px] text-slate-600">Max 12h window. Only counts down while performing an active task outside spawn; no auto-kick.</div>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button onclick="setTab('combat')" class="py-2 rounded-xl bg-amber-600 text-white font-extrabold">Back to Field</button>
+                <button onclick="state.idleRemainingMs=IDLE_CAP_MS;save();render()" class="py-2 rounded-xl bg-slate-800 text-white font-extrabold">Refill 12h Timer</button>
+              </div>
+            </div>
+          ` : ""}
 
           ${sec === "quests" ? `
             <div class="parchment-card rounded-2xl p-3 space-y-2">
@@ -1750,10 +1961,23 @@ function render() {
   }
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    save();
+  } else {
+    processOfflineIdle(Date.now());
+    render();
+    if (pendingRecap) showRecapModal(pendingRecap);
+  }
+});
+window.addEventListener("pagehide", save);
+
+processOfflineIdle(Date.now());
 setInterval(stepTick, 100);
 setInterval(save, 8000);
 if (!state.starterDone) document.getElementById("starter-modal").classList.remove("hidden");
 render();
+if (pendingRecap) showRecapModal(pendingRecap);
 </script>
 </body>
 </html>
