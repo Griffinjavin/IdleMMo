@@ -366,7 +366,7 @@ function createInitialBots() {
       goalX: x,
       goalY: y,
       isMoving: false,
-      pauseMs: 600 + ((i * 230) % 1500),
+      taskMs: 8000 + ((i * 1700) % 7000),
       moveAngle: angle,
       gold: 120 + i * 28,
       kills: i * 3,
@@ -1001,10 +1001,6 @@ function resolveMobKillDrops(mobObj, camp) {
     }
   }
 
-  if (playerDrops.length > 0) {
-    const names = playerDrops.map(id => `${ITEMS[id]?.icon || ""} ${ITEMS[id]?.name || id}`).join(", ");
-    banner(`🎁 Drop Roll Won: ${names}`);
-  }
   return playerDrops;
 }
 
@@ -1053,7 +1049,7 @@ function advanceBots(elapsedMs = 100) {
         const dx = (b.goalX ?? b.x) - b.x;
         const dy = (b.goalY ?? b.y) - b.y;
         const dist = Math.hypot(dx, dy);
-        const step = Math.min(dist, Math.max(2, sec * 48));
+        const step = Math.min(dist, Math.max(1.5, sec * 32));
         if (dist > 3) {
           b.x = Math.max(90, Math.min(WORLD_W - 90, b.x + (dx / dist) * step));
           b.y = Math.max(100, Math.min(WORLD_H - 100, b.y + (dy / dist) * step));
@@ -1061,58 +1057,58 @@ function advanceBots(elapsedMs = 100) {
           b.x = Math.max(90, Math.min(WORLD_W - 90, b.goalX ?? b.x));
           b.y = Math.max(100, Math.min(WORLD_H - 100, b.goalY ?? b.y));
           b.isMoving = false;
-          b.pauseMs = 900 + Math.random() * 1400;
+          b.taskMs = 9000 + Math.random() * 8000;
         }
         continue;
       }
 
-      b.pauseMs = (b.pauseMs || 0) - elapsedMs;
-      if (b.pauseMs > 0) {
-        if (b.role.kind === "combat") {
-          if ((b.supplies || 0) <= 0) {
-            logBotError(b.name, "Out of supplies/ammo/runes — combat task blocked.");
-            continue;
-          }
-          const nearbyMob = mobs.find(m => Math.hypot(m.x - b.x, m.y - b.y) <= 135);
-          if (!nearbyMob) {
-            logBotError(b.name, "No mob target in range after stopping — picking new spot.");
-            b.moveAngle = (b.moveAngle || 0) + Math.PI * 0.65;
-            b.goalX = Math.max(90, Math.min(WORLD_W - 90, b.role.homeX + Math.cos(b.moveAngle) * 115));
-            b.goalY = Math.max(100, Math.min(WORLD_H - 100, b.role.homeY + Math.sin(b.moveAngle) * 115));
-            b.isMoving = true;
-            continue;
-          }
-          const xpGain = sec * 6.5;
-          const k = b.role.style === "range" ? "range" : b.role.style === "mage" ? "mage" : "atk";
-          b.skills[k] = (b.skills[k] || 0) + xpGain;
-          b.skills.hp = (b.skills.hp || 0) + xpGain * 0.35;
-          b.gold += sec * 1.4;
-          if (Math.random() < sec * 0.12) b.kills += 1;
-          if (Math.random() < sec * 0.08) b.supplies = Math.max(0, b.supplies - 1);
-
-          if (Math.random() < sec * 0.9) {
-            const bOffLv = lvFromXp(b.skills[k] || 0, MAX_COMBAT_LV);
-            const botHit = Math.max(1, Math.round(2 + bOffLv * 0.45 + Math.random() * 4));
-            const botLv = getCombatLevelForSkills(b.skills, b.role.style);
-            recordMobHit(nearbyMob, camp, b, false, botLv, botHit);
-          }
-        } else {
-          const sk = b.role.skill;
-          if (!PROFESSIONS[sk]) {
-            logBotError(b.name, `Skill tab '${sk}' not responding or missing.`);
-            continue;
-          }
-          const xpGain = sec * 5.8;
-          b.skills[sk] = (b.skills[sk] || 0) + xpGain;
-          b.gold += sec * 0.8;
+      if (b.role.kind === "combat") {
+        if ((b.supplies || 0) <= 0) {
+          logBotError(b.name, "Out of supplies/ammo/runes — combat task blocked.");
+          continue;
         }
+        const nearbyMob = mobs.find(m => Math.hypot(m.x - b.x, m.y - b.y) <= 165);
+        if (!nearbyMob) {
+          logBotError(b.name, "No mob target in range while settled — relocating once.");
+          b.moveAngle = (b.moveAngle || 0) + Math.PI * 0.65;
+          b.goalX = Math.max(90, Math.min(WORLD_W - 90, b.role.homeX + Math.cos(b.moveAngle) * 105));
+          b.goalY = Math.max(100, Math.min(WORLD_H - 100, b.role.homeY + Math.sin(b.moveAngle) * 105));
+          b.isMoving = true;
+          continue;
+        }
+        const xpGain = sec * 6.5;
+        const k = b.role.style === "range" ? "range" : b.role.style === "mage" ? "mage" : "atk";
+        b.skills[k] = (b.skills[k] || 0) + xpGain;
+        b.skills.hp = (b.skills.hp || 0) + xpGain * 0.35;
+        b.gold += sec * 1.4;
+        if (Math.random() < sec * 0.12) b.kills += 1;
+        if (Math.random() < sec * 0.08) b.supplies = Math.max(0, b.supplies - 1);
 
-        if (!Number.isFinite(totalXpFromSkills(b.skills)) || b.gold < 0) {
-          logBotError(b.name, "Invalid stat value detected during task.");
+        if (Math.random() < sec * 0.9) {
+          const bOffLv = lvFromXp(b.skills[k] || 0, MAX_COMBAT_LV);
+          const botHit = Math.max(1, Math.round(2 + bOffLv * 0.45 + Math.random() * 4));
+          const botLv = getCombatLevelForSkills(b.skills, b.role.style);
+          recordMobHit(nearbyMob, camp, b, false, botLv, botHit);
         }
       } else {
-        b.moveAngle = (b.moveAngle || 0) + 0.75 + Math.random() * 0.9;
-        const radius = 50 + Math.random() * 110;
+        const sk = b.role.skill;
+        if (!PROFESSIONS[sk]) {
+          logBotError(b.name, `Skill tab '${sk}' not responding or missing.`);
+          continue;
+        }
+        const xpGain = sec * 5.8;
+        b.skills[sk] = (b.skills[sk] || 0) + xpGain;
+        b.gold += sec * 0.8;
+      }
+
+      if (!Number.isFinite(totalXpFromSkills(b.skills)) || b.gold < 0) {
+        logBotError(b.name, "Invalid stat value detected during task.");
+      }
+
+      b.taskMs = (b.taskMs ?? 10000) - elapsedMs;
+      if (b.taskMs <= 0) {
+        b.moveAngle = (b.moveAngle || 0) + 0.85 + Math.random() * 0.7;
+        const radius = 50 + Math.random() * 95;
         b.goalX = Math.max(90, Math.min(WORLD_W - 90, b.role.homeX + Math.cos(b.moveAngle) * radius));
         b.goalY = Math.max(100, Math.min(WORLD_H - 100, b.role.homeY + Math.sin(b.moveAngle) * radius));
         b.isMoving = true;
