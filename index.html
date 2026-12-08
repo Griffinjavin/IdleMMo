@@ -6,7 +6,7 @@
   <title>PocketMMO — 2D Field Edition</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    html, body { height: 100%; margin: 0; padding: 0; background-color: #161210; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
+    html, body { height: 100dvh; margin: 0; padding: 0; background-color: #161210; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; overflow: hidden; }
     .mmo-card { background: linear-gradient(180deg, #231b17 0%, #171210 100%); border: 1px solid #4a372b; box-shadow: inset 0 1px 0 rgba(255,220,170,0.08); }
     .parchment-card { background: linear-gradient(180deg, #fbf3e2 0%, #efe1c4 100%); color: #1e293b; border: 2px solid #cfa152; box-shadow: 0 4px 14px rgba(0,0,0,0.45); }
     .rs-slot { background: linear-gradient(180deg, #322b27 0%, #1e1916 100%); border: 1.5px solid #6e502a; box-shadow: inset 0 2px 5px rgba(0,0,0,0.75), 0 1px 0 rgba(255,215,140,0.1); }
@@ -23,9 +23,9 @@
 
   <div id="banner" class="hidden fixed top-2 inset-x-3 z-50 p-2 rounded-xl bg-amber-950/95 border border-amber-400 text-amber-100 text-xs font-bold shadow-lg"></div>
 
-  <main id="main-view" class="min-h-screen pb-20"></main>
+  <main id="main-view" class="h-[calc(100dvh-4rem)] w-full overflow-hidden"></main>
 
-  <div id="xp-popup" onclick="dismissXpPopup()" class="hidden fixed bottom-44 right-2.5 z-40 max-w-[152px] w-full cursor-pointer transition-opacity duration-200"></div>
+  <div id="xp-popup" onclick="dismissXpPopup()" class="hidden fixed bottom-36 right-2.5 z-40 max-w-[152px] w-full cursor-pointer transition-opacity duration-200"></div>
 
   <div id="recap-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
     <div id="recap-card" class="parchment-card rounded-2xl w-full max-w-sm p-3.5 space-y-2.5 text-xs text-slate-900"></div>
@@ -69,7 +69,6 @@ const IDLE_CAP_MS = 12 * 60 * 60 * 1000;
 const MOB_RESPAWN_MS = 1800;
 const NODE_DEPLETE_MS = 2200;
 const CHAT_INTERVAL_MS = 18000;
-const HIGH_HP_MULTIPLIER_THRESHOLD = 150;
 const COOK_RANGE_RADIUS = 150;
 
 const VIEW_W = 412, VIEW_H = 740;
@@ -173,6 +172,24 @@ const TIER_PALETTES = {
     T3: { primary: "#5b21b6", secondary: "#3b0764", trim: "#facc15", blade: "#a855f7" },
     T4: { primary: "#312e81", secondary: "#1e1b4b", trim: "#38bdf8", blade: "#67e8f9" },
     T5: { primary: "#1e1b4b", secondary: "#090d16", trim: "#e879f9", blade: "#f0abfc" }
+  }
+};
+
+const MOB_TIER_THEMES = {
+  1: {
+    blorch: { main: "#ea580c", hi: "#fb923c", belly: "#fed7aa", horn: "#fef3c7", eye: "#fef08a" },
+    fizzik: { main: "#dc2626", hi: "#f97316", belly: "#fde047", horn: "#fb923c", eye: "#ffffff" },
+    imp:    { main: "#475569", hi: "#94a3b8", belly: "#cbd5e1", horn: "#64748b", eye: "#38bdf8" }
+  },
+  2: {
+    blorch: { main: "#0d9488", hi: "#2dd4bf", belly: "#ccfbf1", horn: "#fde68a", eye: "#fef08a" },
+    fizzik: { main: "#7e22ce", hi: "#c084fc", belly: "#f3e8ff", horn: "#e879f9", eye: "#fde047" },
+    imp:    { main: "#b45309", hi: "#f59e0b", belly: "#fef3c7", horn: "#d97706", eye: "#67e8f9" }
+  },
+  3: {
+    blorch: { main: "#be123c", hi: "#fb7185", belly: "#ffe4e6", horn: "#fde047", eye: "#fde047" },
+    fizzik: { main: "#0284c7", hi: "#38bdf8", belly: "#e0f2fe", horn: "#7dd3fc", eye: "#fef08a" },
+    imp:    { main: "#312e81", hi: "#818cf8", belly: "#e0e7ff", horn: "#fbbf24", eye: "#f43f5e" }
   }
 };
 
@@ -931,7 +948,6 @@ function render25DGearSvg(baseId, size = 42) {
   const pal = TIER_PALETTES[styleKey]?.[tierKey] || TIER_PALETTES.melee.T1;
   const mainC = pal.primary;
   const lightC = shadeHex(mainC, 42);
-  const darkC = shadeHex(mainC, -34);
   const trimC = pal.trim || "#facc15";
   const bladeC = pal.blade || lightC;
 
@@ -1155,7 +1171,11 @@ function openMobInspect(mobIdx) {
   activeMobIdx = mobIdx;
   if (m.campId) state.campId = m.campId;
   const camp = MAP_NODES.find(c => c.id === m.campId) || MAP_NODES[1];
-  const mobLabelName = m.kind === "fizzik" ? "Fizzik" : m.kind === "imp" ? "Stone Imp" : (m.lv >= 22 ? "Ridge Blorch" : "Blorch");
+  const mobLabelName = m.kind === "fizzik"
+    ? (m.tier === 3 ? "Aether Wisp" : m.tier === 2 ? "Void Wisp" : "Fizzik")
+    : m.kind === "imp"
+      ? (m.tier === 3 ? "Obsidian Imp" : m.tier === 2 ? "Copper Imp" : "Stone Imp")
+      : (m.tier === 3 ? "Crimson Blorch" : m.tier === 2 ? "Ridge Blorch" : "Blorch");
   mobInspectModal = {
     mobIdx,
     name: `${m.lv || camp.mobLv} ${mobLabelName}`,
@@ -1766,42 +1786,35 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.translate(x, y + bob);
   ctx.scale(scale, scale);
 
-  // Ground shadow
   ctx.beginPath();
   ctx.ellipse(0, 16, 12.5, 5.5, 0, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(8,8,12,0.45)";
   ctx.fill();
 
-  // Flowing cloak / cape
   if (cloak || armorTier === "T5") {
     const capeBase = armorPal ? shadeHex(armorPal.secondary, -14) : "#1d3b1e";
     drawLowPolyPolygon(ctx, [[-6.5, -5.5], [6.5, -5.5], [8.5, 13.5], [2.5, 15.5], [-3, 14.5], [-8.5, 13.5]], capeBase, "#0f172a", 1.15);
     drawLowPolyPolygon(ctx, [[-4, -5], [2.5, -5], [4, 14.2], [-2.5, 14.2]], shadeHex(capeBase, 14), null);
   }
 
-  // Legs + boots
   const legC = armorPal && (hasLegs || armorTier) ? armorPal.secondary : "#3b2314";
   drawLowPolyPolygon(ctx, [[-5.6, 3.5], [-1.4, 3.5], [-1.2, 13.5], [-5.8, 13.5]], legC, "#120b07", 1.1);
   drawLowPolyPolygon(ctx, [[1.4, 3.5], [5.6, 3.5], [5.8, 13.5], [1.2, 13.5]], shadeHex(legC, -16), "#120b07", 1.1);
   drawLowPolyPolygon(ctx, [[-6.5, 11.2], [-1.0, 11.2], [-0.8, 14.4], [-6.8, 14.4]], "#291910", "#090604", 1.0);
   drawLowPolyPolygon(ctx, [[1.0, 11.2], [6.5, 11.2], [6.8, 14.4], [0.8, 14.4]], "#1f130c", "#090604", 1.0);
 
-  // Torso (multi-facet shaded)
   const bodyC = armorPal ? armorPal.primary : tunicColor;
   drawLowPolyPolygon(ctx, [[-7.8, -5.8], [0, -6.5], [7.8, -5.8], [6.2, 4.2], [-6.2, 4.2]], bodyC, "#120b07", 1.2);
   drawLowPolyPolygon(ctx, [[-7.4, -5.4], [0, -6.1], [0, 3.8], [-5.8, 3.8]], shadeHex(bodyC, 22), null);
   drawLowPolyPolygon(ctx, [[0, -6.1], [7.4, -5.4], [5.8, 3.8], [0, 3.8]], shadeHex(bodyC, -20), null);
 
-  // Belt & trim
   const trimC = armorPal ? armorPal.trim : "#d9a441";
   drawLowPolyPolygon(ctx, [[-6.3, 1.2], [6.3, 1.2], [6.0, 3.6], [-6.0, 3.6]], trimC, "#120b07", 0.95);
   drawLowPolyPolygon(ctx, [[-1.8, 0.8], [1.8, 0.8], [1.8, 4.0], [-1.8, 4.0]], "#facc15", "#451a03", 0.9);
 
-  // Shoulder pauldrons
   drawLowPolyPolygon(ctx, [[-10.2, -5.8], [-5.8, -7.2], [-4.8, -1.8], [-9.4, -1.2]], shadeHex(bodyC, 12), "#120b07", 1.1);
   drawLowPolyPolygon(ctx, [[5.8, -7.2], [10.2, -5.8], [9.4, -1.2], [4.8, -1.8]], shadeHex(bodyC, -14), "#120b07", 1.1);
 
-  // Weapon & off-hand detail
   ctx.save();
   ctx.translate(7.5, -1.5);
   ctx.rotate(slashSwing);
@@ -1829,15 +1842,12 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   }
   ctx.restore();
 
-  // Head & facial details
   drawLowPolyPolygon(ctx, [[-4.8, -11.2], [4.8, -11.2], [5.2, -5.8], [0, -4.8], [-5.2, -5.8]], skinColor, "#120b07", 1.15);
   drawLowPolyPolygon(ctx, [[0, -11.2], [4.8, -11.2], [5.2, -5.8], [0, -4.8]], shadeHex(skinColor, -14), null);
-  // Eyes
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(-3.0, -8.8, 1.6, 1.8);
   ctx.fillRect(1.5, -8.8, 1.6, 1.8);
 
-  // Hair / hood styling
   const hoodC = armorPal ? armorPal.primary : hairColor;
   drawLowPolyPolygon(ctx, [[-6.2, -10.2], [-3.5, -15.6], [3.5, -15.6], [6.2, -10.2], [4.8, -8.8], [-4.8, -8.8]], hoodC, "#120b07", 1.15);
   if (hairStyle === "spiky") {
@@ -1853,47 +1863,59 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.restore();
 }
 
-function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
+function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0, tier = 1) {
+  const tierMap = MOB_TIER_THEMES[tier] || MOB_TIER_THEMES[1];
+  const pal = tierMap[kind] || tierMap.blorch;
+
   ctx.save();
   ctx.translate(x, y + bob);
   const s = isMain ? 1.28 : 1.02;
   ctx.scale(s, s);
 
-  // Shadow
   ctx.beginPath();
   ctx.ellipse(0, 11.5, 13, 4.8, 0, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(8,8,12,0.42)";
   ctx.fill();
 
   if (kind === "blorch") {
-    // Squat horned brute with shaded facets, horns, and eyes
-    drawLowPolyPolygon(ctx, [[-11, -10], [-15, -18], [-7, -13]], "#fef3c7", "#180904", 1.2);
-    drawLowPolyPolygon(ctx, [[11, -10], [15, -18], [7, -13]], "#fde68a", "#180904", 1.2);
-    drawLowPolyPolygon(ctx, [[-14.5, 5], [-15.5, -5], [-9.5, -13.5], [0, -15.5], [9.5, -13.5], [15.5, -5], [14.5, 5], [7.5, 9], [-7.5, 9]], "#ea580c", "#180904", 1.5);
-    drawLowPolyPolygon(ctx, [[-14.5, 5], [-15.5, -5], [-9.5, -13.5], [0, -15.5], [0, 9], [-7.5, 9]], "#fb923c", null);
-    drawLowPolyPolygon(ctx, [[-6.5, 1.5], [6.5, 1.5], [5.2, 8.2], [-5.2, 8.2]], "#fed7aa", null);
-    // Glowing eyes
-    ctx.fillStyle = "#fef08a";
+    // Tier-varied horns & silhouette
+    if (tier >= 2) {
+      drawLowPolyPolygon(ctx, [[-10, -11], [-16, -19], [-6, -14]], pal.horn, "#180904", 1.2);
+      drawLowPolyPolygon(ctx, [[10, -11], [16, -19], [6, -14]], pal.horn, "#180904", 1.2);
+    } else {
+      drawLowPolyPolygon(ctx, [[-11, -10], [-14, -16], [-7, -13]], pal.horn, "#180904", 1.15);
+      drawLowPolyPolygon(ctx, [[11, -10], [14, -16], [7, -13]], pal.horn, "#180904", 1.15);
+    }
+    drawLowPolyPolygon(ctx, [[-14.5, 5], [-15.5, -5], [-9.5, -13.5], [0, -15.5], [9.5, -13.5], [15.5, -5], [14.5, 5], [7.5, 9], [-7.5, 9]], pal.main, "#180904", 1.5);
+    drawLowPolyPolygon(ctx, [[-14.5, 5], [-15.5, -5], [-9.5, -13.5], [0, -15.5], [0, 9], [-7.5, 9]], pal.hi, null);
+    drawLowPolyPolygon(ctx, [[-6.5, 1.5], [6.5, 1.5], [5.2, 8.2], [-5.2, 8.2]], pal.belly, null);
+    if (tier === 3) drawLowPolyPolygon(ctx, [[-3.5, -14.8], [0, -19], [3.5, -14.8]], "#fde047", "#180904", 1.1);
+    ctx.fillStyle = pal.eye;
     ctx.fillRect(-7.2, -5.5, 3.2, 2.6);
     ctx.fillRect(4.0, -5.5, 3.2, 2.6);
     ctx.fillStyle = "#180904";
     ctx.fillRect(-6.0, -5.0, 1.4, 1.8);
     ctx.fillRect(4.8, -5.0, 1.4, 1.8);
   } else if (kind === "fizzik") {
-    // Tall jagged flame/ember wisp with faceted core
-    drawLowPolyPolygon(ctx, [[-7.5, 5], [-10.5, -4], [-5.5, -13], [-2.5, -9], [0, -18.5], [2.8, -9.5], [6.2, -14], [10.5, -4], [7.5, 5], [0, 10]], "#dc2626", "#1c0a00", 1.45);
-    drawLowPolyPolygon(ctx, [[-5.5, 3], [-6.5, -4], [0, -13], [6.2, -4], [5.2, 3], [0, 7.5]], "#f97316", null);
-    drawLowPolyPolygon(ctx, [[-2.6, 1.5], [0, -7], [2.6, 1.5], [0, 5.2]], "#fde047", null);
-    ctx.fillStyle = "#ffffff";
+    // Tall faceted wisp with tier-distinct crown & core
+    drawLowPolyPolygon(ctx, [[-7.5, 5], [-10.5, -4], [-5.5, -13], [-2.5, -9], [0, -18.5], [2.8, -9.5], [6.2, -14], [10.5, -4], [7.5, 5], [0, 10]], pal.main, "#1c0a00", 1.45);
+    drawLowPolyPolygon(ctx, [[-5.5, 3], [-6.5, -4], [0, -13], [6.2, -4], [5.2, 3], [0, 7.5]], pal.hi, null);
+    drawLowPolyPolygon(ctx, [[-2.6, 1.5], [0, -7], [2.6, 1.5], [0, 5.2]], pal.belly, null);
+    if (tier >= 2) {
+      drawLowPolyPolygon(ctx, [[-12, -2], [-8, -6], [-7, 2]], pal.horn, "#0f172a", 1.0);
+      drawLowPolyPolygon(ctx, [[12, -2], [8, -6], [7, 2]], pal.horn, "#0f172a", 1.0);
+    }
+    ctx.fillStyle = pal.eye;
     ctx.fillRect(-4.2, -3.5, 2.2, 2.2);
     ctx.fillRect(2.0, -3.5, 2.2, 2.2);
   } else {
-    // Stone Imp: hunched rock beast with faceted slate plates & glowing eyes
-    drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [7.5, -13.5], [13.5, -4], [12, 8], [5.5, 11], [-5.5, 11]], "#475569", "#0f172a", 1.45);
-    drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [0, 11], [-5.5, 11]], "#94a3b8", null);
-    drawLowPolyPolygon(ctx, [[-14.5, 2], [-10.5, 1], [-9.5, 7.5], [-13.5, 8.5]], "#64748b", "#0f172a", 1.15);
-    drawLowPolyPolygon(ctx, [[10.5, 1], [14.5, 2], [13.5, 8.5], [9.5, 7.5]], "#334155", "#0f172a", 1.15);
-    ctx.fillStyle = "#38bdf8";
+    // Stone/Alloy Imp with tier-distinct shoulders & crest
+    drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [7.5, -13.5], [13.5, -4], [12, 8], [5.5, 11], [-5.5, 11]], pal.main, "#0f172a", 1.45);
+    drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [0, 11], [-5.5, 11]], pal.hi, null);
+    drawLowPolyPolygon(ctx, [[-14.5, 2], [-10.5, 1], [-9.5, 7.5], [-13.5, 8.5]], pal.horn, "#0f172a", 1.15);
+    drawLowPolyPolygon(ctx, [[10.5, 1], [14.5, 2], [13.5, 8.5], [9.5, 7.5]], pal.horn, "#0f172a", 1.15);
+    if (tier === 3) drawLowPolyPolygon(ctx, [[-4, -14.5], [0, -18.5], [4, -14.5]], "#fbbf24", "#0f172a", 1.1);
+    ctx.fillStyle = pal.eye;
     ctx.fillRect(-6.5, -5.2, 3.0, 2.2);
     ctx.fillRect(3.5, -5.2, 3.0, 2.2);
   }
@@ -2022,10 +2044,14 @@ function drawArena() {
       ctx.beginPath(); ctx.arc(m.x, m.y, 22, 0, Math.PI * 2);
       ctx.strokeStyle = "#ea580c"; ctx.lineWidth = 2; ctx.stroke();
     }
-    drawMobSprite(ctx, m.x, m.y, m.kind, m.main, Math.sin(pulseTimer * 1.8 + idx) * 1.3);
+    drawMobSprite(ctx, m.x, m.y, m.kind, m.main, Math.sin(pulseTimer * 1.8 + idx) * 1.3, m.tier || 1);
     const bw = m.main ? 40 : 32;
-    ctx.fillStyle = "#090d16"; ctx.fillRect(m.x - bw / 2, m.y - 26, bw, 5);
-    ctx.fillStyle = "#22c55e"; ctx.fillRect(m.x - bw / 2 + 1, m.y - 25, (bw - 2) * ratio, 3);
+    ctx.fillStyle = "#090d16"; ctx.fillRect(m.x - bw / 2, m.y - 25, bw, 5);
+    ctx.fillStyle = "#22c55e"; ctx.fillRect(m.x - bw / 2 + 1, m.y - 24, (bw - 2) * ratio, 3);
+    ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = m.tier === 3 ? "#fda4af" : m.tier === 2 ? "#99f6e4" : "#fef08a";
+    ctx.fillText(`Lv.${m.lv || camp.mobLv}`, m.x, m.y - 29);
   });
 
   for (let i = attackBeams.length - 1; i >= 0; i--) {
@@ -2257,7 +2283,7 @@ function renderCombat(m) {
   const chatRows = visibleChat.slice(-4).map(c => `<div class="truncate leading-tight text-[10px]"><span class="font-extrabold text-amber-900">[${c.ch}]</span> <span class="font-bold text-slate-900">${c.who}:</span> <span class="text-slate-800">${c.msg}</span></div>`).join("");
 
   m.innerHTML = `
-    <div class="relative w-full h-[740px] max-w-[430px] mx-auto overflow-hidden border-x border-amber-900/40 bg-[#161210]">
+    <div class="relative w-full h-full max-w-[430px] mx-auto overflow-hidden border-x border-amber-900/40 bg-[#161210]">
       <canvas id="arena-canvas" width="${VIEW_W}" height="${VIEW_H}" class="w-full h-full block"></canvas>
 
       <div class="absolute top-2.5 left-2.5 z-20 flex flex-col gap-1.5">
@@ -2405,7 +2431,7 @@ function renderGear(m) {
   const popupItem = popupGear ? ITEMS[popupGear.baseId] : null;
 
   m.innerHTML = `
-    <div class="max-w-md mx-auto p-3 space-y-3">
+    <div class="h-full overflow-y-auto max-w-md mx-auto p-3 space-y-3">
       <div class="flex items-center justify-between">
         <div>
           <h1 class="text-base font-extrabold text-amber-400">⚔️ Equipment</h1>
@@ -2494,7 +2520,7 @@ function renderBag(m) {
   const localEntries = Object.entries(localBank).filter(([, q]) => (q || 0) > 0);
 
   m.innerHTML = `
-    <div class="max-w-md mx-auto p-3 space-y-3">
+    <div class="h-full overflow-y-auto max-w-md mx-auto p-3 space-y-3">
       <div class="flex items-center justify-between">
         <div><h1 class="text-base font-extrabold text-amber-400">🎒 Bag & Bank</h1><p class="text-[10px] text-slate-400">💰 ${state.gold.toLocaleString()}g</p></div>
         <button onclick="vaultOpen=!vaultOpen;render();" class="px-2.5 py-1.5 rounded-xl ${vaultOpen ? "bg-amber-500 text-slate-950" : "mmo-card text-amber-200"} text-[11px] font-extrabold">🏦 ${world.name.split(" (")[0]} Bank (${localEntries.length})</button>
@@ -2525,7 +2551,7 @@ function renderSkills(m) {
   const activeActionId = state.task?.type === "skill" && state.prof === curProf ? state.task.actionId : null;
 
   m.innerHTML = `
-    <div class="max-w-md mx-auto p-3 space-y-3">
+    <div class="h-full overflow-y-auto max-w-md mx-auto p-3 space-y-3">
       <div class="flex items-center justify-between">
         <div><h1 class="text-base font-extrabold text-amber-400">⛏️ Skills & Crafting</h1><p class="text-[10px] text-slate-400">${getSkillLabel(curProf)} <b>Lv.${lv}</b> • ${(state.skills[curProf] || 0).toLocaleString()} XP</p></div>
         ${state.task?.type === "skill" ? `<button onclick="state.task=null;tickMs=0;save();render();" class="px-2.5 py-1 rounded-xl stop-btn text-white text-[10px] font-extrabold">⏹️ Stop</button>` : ""}
@@ -2600,7 +2626,7 @@ function renderMenu(m) {
   }
 
   m.innerHTML = `
-    <div class="max-w-md mx-auto p-3 space-y-3">
+    <div class="h-full overflow-y-auto max-w-md mx-auto p-3 space-y-3">
       <div class="mmo-card rounded-2xl p-3 flex items-center justify-between gap-2">
         <div class="min-w-0"><div class="text-sm font-extrabold text-amber-300 truncate">&lt;${state.guild}&gt; ${state.name}</div><div class="text-[10px] text-slate-400">Lv. <b class="text-amber-200">${totalLv()}</b> • 💰 ${state.gold.toLocaleString()}g</div></div>
         <button onclick="warpToWorld(state.worldId)" class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold shrink-0">🏰 Lobby</button>
