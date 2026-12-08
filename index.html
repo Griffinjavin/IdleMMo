@@ -21,7 +21,7 @@
 
   <main id="main-view" class="min-h-screen pb-16"></main>
 
-  <nav class="fixed bottom-0 inset-x-0 z-40 h-16 bg-gradient-to-b from-[#f8efd9] to-[#e4d0a6] border-t-2 border-[#c89847] grid grid-cols-5 text-[10px] font-extrabold text-slate-800 shadow-2xl">
+  <nav id="bottom-nav" class="fixed bottom-0 inset-x-0 z-40 h-16 bg-gradient-to-b from-[#f8efd9] to-[#e4d0a6] border-t-2 border-[#c89847] grid grid-cols-5 text-[10px] font-extrabold text-slate-800 shadow-2xl">
     <button onclick="setTab('combat')" id="nav-combat" class="flex flex-col items-center justify-center text-amber-800">
       <span class="text-lg leading-none">🛡️</span><span class="mt-0.5">Home</span>
     </button>
@@ -40,7 +40,7 @@
   </nav>
 
 <script>
-const VIEW_W = 412, VIEW_H = 445;
+const BASE_VIEW_W = 412, BASE_VIEW_H = 445;
 const WORLD_W = 1400, WORLD_H = 1200;
 
 const STYLES = {
@@ -89,6 +89,8 @@ const defState = () => ({
   style: "melee",
   defMode: true,
   attacking: true,
+  followPlayer: true,
+  fullScreenPlay: false,
   chatInput: "",
   chatLog: [
     "[World] Warrior · Lv 29: anyone cooking fish or listing ore on market?"
@@ -111,12 +113,18 @@ function loadState() {
 let state = loadState();
 let tab = "combat";
 let px = 720, py = 540;
-let camX = px - VIEW_W / 2, camY = py - VIEW_H / 2;
+let camX = px - BASE_VIEW_W / 2, camY = py - BASE_VIEW_H / 2;
 let anim = 0;
 let atkClock = 0;
 let floats = [];
 let showMapPanel = false;
 let showQuestPanel = false;
+
+// Pan gesture state
+let isDragging = false;
+let dragStartClientX = 0, dragStartClientY = 0;
+let dragStartCamX = 0, dragStartCamY = 0;
+let draggedDistance = 0;
 
 function save() {
   try { localStorage.setItem("pocketmmo_ashen_restored_v1", JSON.stringify(state)); } catch {}
@@ -139,6 +147,25 @@ function setTab(next) {
       : "flex flex-col items-center justify-center text-slate-700/80";
   });
   render();
+}
+
+function toggleFullScreenPlay() {
+  state.fullScreenPlay = !state.fullScreenPlay;
+  if (state.fullScreenPlay && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  } else if (!state.fullScreenPlay && document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+  save();
+  render();
+}
+
+function centerCameraOnPlayer() {
+  state.followPlayer = true;
+  camX = px - BASE_VIEW_W / 2;
+  camY = py - BASE_VIEW_H / 2;
+  save();
+  banner("📷 Camera locked to <YAWN> WavyJaVy");
 }
 
 function sendChat(e) {
@@ -175,8 +202,10 @@ function toggleDef() {
 
 function stepLoop(dt) {
   anim += dt * 0.004;
-  camX += ((px - VIEW_W / 2) - camX) * 0.14;
-  camY += ((py - VIEW_H / 2) - camY) * 0.14;
+  if (state.followPlayer && !isDragging) {
+    camX += ((px - BASE_VIEW_W / 2) - camX) * 0.14;
+    camY += ((py - BASE_VIEW_H / 2) - camY) * 0.14;
+  }
 
   if (state.attacking) {
     atkClock += dt;
@@ -217,15 +246,17 @@ function drawField() {
   const c = document.getElementById("field-canvas");
   if (!c) return;
   const ctx = c.getContext("2d");
+  const vw = c.width;
+  const vh = c.height;
 
   ctx.save();
-  // Rich earth ground
   ctx.fillStyle = "#452916";
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.fillRect(0, 0, vw, vh);
 
-  ctx.translate(-camX, -camY);
+  const offsetX = camX - (vw - BASE_VIEW_W) / 2;
+  const offsetY = camY - (vh - BASE_VIEW_H) / 2;
+  ctx.translate(-offsetX, -offsetY);
 
-  // Terrain blotches & stone pebbles
   const patches = [
     { x: 560, y: 360, r: 170, col: "#52321c" },
     { x: 860, y: 420, r: 210, col: "#4f301b" },
@@ -238,7 +269,6 @@ function drawField() {
     ctx.fill();
   }
 
-  // Subtle decorative ground scuffs
   ctx.fillStyle = "#2e1a0d";
   for (let i = 0; i < 24; i++) {
     const gx = 360 + ((i * 97) % 820);
@@ -251,14 +281,12 @@ function drawField() {
     ctx.fill();
   }
 
-  // Agro circle around player
   ctx.strokeStyle = "rgba(250, 204, 21, 0.36)";
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(px, py, 165, 0, Math.PI * 2);
   ctx.stroke();
 
-  // NPCs
   for (const n of NPCS) {
     const bob = Math.sin(anim * 1.8 + n.x) * 1.5;
     ctx.save();
@@ -282,20 +310,17 @@ function drawField() {
     ctx.restore();
   }
 
-  // Mobs (Fizzik & Blorch)
   for (const m of MOBS) {
     const bob = Math.sin(anim * 2.5 + m.x * 0.05) * 2;
     ctx.save();
     ctx.translate(m.x, m.y + bob);
 
-    // Pedestal/shadow
     ctx.fillStyle = "rgba(0,0,0,0.45)";
     ctx.beginPath();
     ctx.ellipse(0, 16, 18, 7, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (m.kind === "fizzik") {
-      // Flame spirit
       ctx.fillStyle = "#ea580c";
       ctx.beginPath();
       ctx.arc(0, -2, 11, 0, Math.PI * 2);
@@ -305,7 +330,6 @@ function drawField() {
       ctx.arc(0, -4, 6, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Blorch horned beast
       ctx.fillStyle = "#c2410c";
       ctx.beginPath();
       ctx.arc(0, 0, 15, 0, Math.PI * 2);
@@ -325,7 +349,6 @@ function drawField() {
       ctx.fill();
     }
 
-    // Mini HP bar
     ctx.fillStyle = "#1e293b";
     ctx.fillRect(-16, 20, 32, 4);
     ctx.fillStyle = "#ef4444";
@@ -341,7 +364,6 @@ function drawField() {
     ctx.restore();
   }
 
-  // Player (<YAWN> WavyJaVy)
   const pbob = Math.sin(anim * 3) * 1.8;
   ctx.save();
   ctx.translate(px, py + pbob);
@@ -367,7 +389,6 @@ function drawField() {
   ctx.fillText(state.name, 14, -22);
   ctx.restore();
 
-  // Floating numbers
   for (const f of floats) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
@@ -381,17 +402,82 @@ function drawField() {
   ctx.restore();
 }
 
-function handleFieldTap(e) {
+function attachPanHandlers() {
   const c = document.getElementById("field-canvas");
   if (!c) return;
-  const r = c.getBoundingClientRect();
-  const wx = ((e.clientX - r.left) / r.width) * VIEW_W + camX;
-  const wy = ((e.clientY - r.top) / r.height) * VIEW_H + camY;
-  px = Math.max(360, Math.min(1140, wx));
-  py = Math.max(220, Math.min(860, wy));
+
+  c.onpointerdown = (e) => {
+    isDragging = true;
+    state.followPlayer = false;
+    dragStartClientX = e.clientX;
+    dragStartClientY = e.clientY;
+    dragStartCamX = camX;
+    dragStartCamY = camY;
+    draggedDistance = 0;
+    c.setPointerCapture(e.pointerId);
+  };
+
+  c.onpointermove = (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStartClientX;
+    const dy = e.clientY - dragStartClientY;
+    draggedDistance = Math.hypot(dx, dy);
+    camX = Math.max(120, Math.min(WORLD_W - BASE_VIEW_W - 120, dragStartCamX - dx));
+    camY = Math.max(80, Math.min(WORLD_H - BASE_VIEW_H - 80, dragStartCamY - dy));
+  };
+
+  c.onpointerup = (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId);
+
+    // Quick tap moves character; drag pans camera
+    if (draggedDistance < 8) {
+      const r = c.getBoundingClientRect();
+      const offsetX = camX - (c.width - BASE_VIEW_W) / 2;
+      const offsetY = camY - (c.height - BASE_VIEW_H) / 2;
+      const wx = ((e.clientX - r.left) / r.width) * c.width + offsetX;
+      const wy = ((e.clientY - r.top) / r.height) * c.height + offsetY;
+      px = Math.max(360, Math.min(1140, wx));
+      py = Math.max(220, Math.min(860, wy));
+      state.followPlayer = true;
+    }
+  };
 }
 
 function renderCombatTab() {
+  const nav = document.getElementById("bottom-nav");
+  if (nav) nav.classList.toggle("hidden", !!state.fullScreenPlay);
+
+  if (state.fullScreenPlay) {
+    const h = Math.max(520, window.innerHeight - 135);
+    return `
+      <div class="p-2 space-y-2">
+        <div class="relative rounded-xl overflow-hidden border border-amber-500/60">
+          <canvas id="field-canvas" width="${BASE_VIEW_W}" height="${h}" class="w-full block"></canvas>
+          <div class="absolute top-2 left-2 right-2 flex items-center justify-between">
+            <button onclick="centerCameraOnPlayer()" class="px-2.5 py-1 rounded-lg bg-slate-900/85 border border-amber-400/50 text-[11px] font-bold text-amber-200">
+              📷 Lock Player
+            </button>
+            <button onclick="toggleFullScreenPlay()" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-extrabold">
+              ⛶ Exit Full Screen
+            </button>
+          </div>
+          <div class="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded bg-black/75 border border-amber-400/50 text-[11px] font-bold text-amber-200 whitespace-nowrap">
+            HP ${state.hp}/${state.maxHp} · Drag to Pan
+          </div>
+        </div>
+        <div class="grid grid-cols-[78px_1fr_78px] gap-1.5 items-center">
+          <button onclick="centerCameraOnPlayer()" class="side-pill h-12 rounded-xl font-extrabold text-xs">🎯 Center</button>
+          <button onclick="toggleAttack()" class="atk-btn h-12 rounded-xl font-extrabold text-sm text-white">
+            ⚔️ ${state.attacking ? "• Attacking (3 mobs)" : "Paused"}
+          </button>
+          <button onclick="toggleFullScreenPlay()" class="side-pill h-12 rounded-xl font-extrabold text-xs">↙ Normal</button>
+        </div>
+      </div>
+    `;
+  }
+
   const hpPct = Math.max(0, Math.min(100, Math.round((state.hp / state.maxHp) * 100)));
   return `
     <div class="p-2 space-y-2">
@@ -405,7 +491,15 @@ function renderCombatTab() {
       </div>
 
       <div class="relative rounded-xl overflow-hidden border border-amber-900/60">
-        <canvas id="field-canvas" width="${VIEW_W}" height="${VIEW_H}" onclick="handleFieldTap(event)" class="w-full block"></canvas>
+        <canvas id="field-canvas" width="${BASE_VIEW_W}" height="${BASE_VIEW_H}" class="w-full block"></canvas>
+        <div class="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none">
+          <button onclick="centerCameraOnPlayer()" class="pointer-events-auto px-2 py-0.5 rounded bg-black/70 border border-amber-400/40 text-[10px] font-bold text-amber-200">
+            ${state.followPlayer ? "📷 Auto-Cam" : "✋ Free Pan (Tap to Lock)"}
+          </button>
+          <button onclick="toggleFullScreenPlay()" class="pointer-events-auto px-2 py-0.5 rounded bg-black/70 border border-amber-400/40 text-[10px] font-bold text-amber-200">
+            ⛶ Full Screen
+          </button>
+        </div>
         <div class="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded bg-black/75 border border-amber-400/50 text-[11px] font-bold text-amber-200 whitespace-nowrap">
           HP ${state.hp}/${state.maxHp}
         </div>
@@ -427,7 +521,7 @@ function renderCombatTab() {
       ${showMapPanel ? `
         <div class="parchment-card rounded-xl p-2.5 text-xs">
           <div class="font-extrabold">Ashen Frontier (Map 1)</div>
-          <div class="text-[11px] text-slate-700">Tap anywhere on the field to reposition your character & agro circle.</div>
+          <div class="text-[11px] text-slate-700">Drag on the field to pan camera, tap a spot to move, or use Full Screen play.</div>
         </div>
       ` : ""}
 
@@ -462,6 +556,8 @@ function renderCombatTab() {
 }
 
 function renderGearTab() {
+  const nav = document.getElementById("bottom-nav");
+  if (nav) nav.classList.remove("hidden");
   return `
     <div class="p-2.5 space-y-2 text-xs">
       <div class="mmo-card rounded-xl p-3 space-y-2">
@@ -478,6 +574,8 @@ function renderGearTab() {
 }
 
 function renderBagTab() {
+  const nav = document.getElementById("bottom-nav");
+  if (nav) nav.classList.remove("hidden");
   return `
     <div class="p-2.5 space-y-2 text-xs">
       <div class="parchment-card rounded-xl p-3 space-y-1.5">
@@ -492,6 +590,8 @@ function renderBagTab() {
 }
 
 function renderSkillsTab() {
+  const nav = document.getElementById("bottom-nav");
+  if (nav) nav.classList.remove("hidden");
   return `
     <div class="p-2.5 space-y-2 text-xs">
       <div class="parchment-card rounded-xl p-3 space-y-1.5">
@@ -503,10 +603,15 @@ function renderSkillsTab() {
 }
 
 function renderMenuTab() {
+  const nav = document.getElementById("bottom-nav");
+  if (nav) nav.classList.remove("hidden");
   return `
     <div class="p-2.5 space-y-2 text-xs">
       <div class="mmo-card rounded-xl p-3 space-y-2">
         <div class="font-extrabold text-amber-400">Menu</div>
+        <button onclick="toggleFullScreenPlay();setTab('combat')" class="w-full py-2 rounded-lg bg-amber-600 text-slate-950 font-bold">
+          ${state.fullScreenPlay ? "Exit Full Screen Play" : "Enter Full Screen Play"}
+        </button>
         <button onclick="state.hp=state.maxHp;save();render();banner('❤️ HP restored to full!')" class="w-full py-2 rounded-lg bg-emerald-700 font-bold">Heal to Full HP</button>
         <button onclick="localStorage.removeItem('pocketmmo_ashen_restored_v1');state=defState();render()" class="w-full py-2 rounded-lg bg-rose-800 font-bold">Reset Frontier State</button>
       </div>
@@ -522,7 +627,10 @@ function render() {
   else if (tab === "bag") main.innerHTML = renderBagTab();
   else if (tab === "skills") main.innerHTML = renderSkillsTab();
   else if (tab === "menu") main.innerHTML = renderMenuTab();
-  if (tab === "combat") drawField();
+  if (tab === "combat") {
+    attachPanHandlers();
+    drawField();
+  }
 }
 
 setInterval(() => {
