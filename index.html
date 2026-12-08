@@ -214,7 +214,6 @@ const PROFESSIONS = {
   ]
 };
 
-// Spaced with extra room inside the expanded world so southern/outer nodes have plenty of pan space below them
 const FIELD_NODES = [
   { x: 340, y: 1280, kind: "ore", tier: "T1", label: "T1 Rough Ore", color: "#94a3b8", accent: "#f1f5f9", prof: "mining", actionId: "m1a" },
   { x: 495, y: 1315, kind: "ore", tier: "T1", label: "T1 Tin Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b" },
@@ -412,6 +411,17 @@ function isActionInFieldRange(profKey, actionId) {
   return true;
 }
 
+function enforceRangeForActiveTask() {
+  if (state.task?.type === "skill" && (state.prof === "mining" || state.prof === "woodcutting")) {
+    if (!isActionInFieldRange(state.prof, state.task.actionId)) {
+      state.task = null;
+      tickMs = 0;
+      return true;
+    }
+  }
+  return false;
+}
+
 function startSkillAction(profKey, actionId, nodeLabel) {
   const act = PROFESSIONS[profKey]?.find(a => a.id === actionId);
   if (!act) return;
@@ -585,12 +595,7 @@ function updateMovement() {
   px = Math.max(36, Math.min(WORLD_W - 36, px));
   py = Math.max(50, Math.min(WORLD_H - 50, py));
 
-  if (state.task?.type === "skill" && (state.prof === "mining" || state.prof === "woodcutting")) {
-    if (!isActionInFieldRange(state.prof, state.task.actionId)) {
-      state.task = null;
-      tickMs = 0;
-    }
-  }
+  enforceRangeForActiveTask();
 
   if (!freeCam) {
     camX = px - (VIEW_W / camZoom) / 2;
@@ -1070,37 +1075,36 @@ function stepTick() {
     }
   } else if (state.task?.type === "skill") {
     const act = Object.values(PROFESSIONS).flat().find(a => a.id === state.task.actionId);
-    if (act) {
-      if ((state.prof === "mining" || state.prof === "woodcutting") && !isActionInFieldRange(state.prof, act.id)) {
-        state.task = null;
+    if (!act) {
+      state.task = null;
+      tickMs = 0;
+    } else if (enforceRangeForActiveTask()) {
+      banner(`Out of range — move closer to ${act.name} to keep gathering.`);
+      inventoryOrSkillChanged = true;
+    } else {
+      tickMs += 100;
+      if (tickMs >= act.ms) {
         tickMs = 0;
-        banner(`Out of range — move closer to ${act.name} to keep gathering.`);
-        inventoryOrSkillChanged = true;
-      } else {
-        tickMs += 100;
-        if (tickMs >= act.ms) {
-          tickMs = 0;
-          let ok = true;
-          if (act.req) for (const [k, v] of Object.entries(act.req)) if ((state.bank[k] || 0) < v) ok = false;
-          if (ok) {
-            if (act.req) for (const [k, v] of Object.entries(act.req)) state.bank[k] -= v;
-            const gainedXp = Math.round(act.xp * mult);
-            state.skills[state.prof] = (state.skills[state.prof] || 0) + gainedXp;
-            addLoot(act.out, act.q);
-            if (act.rare && Math.random() < 1 / act.rare.c) addLoot(act.rare.id, 1);
+        let ok = true;
+        if (act.req) for (const [k, v] of Object.entries(act.req)) if ((state.bank[k] || 0) < v) ok = false;
+        if (ok) {
+          if (act.req) for (const [k, v] of Object.entries(act.req)) state.bank[k] -= v;
+          const gainedXp = Math.round(act.xp * mult);
+          state.skills[state.prof] = (state.skills[state.prof] || 0) + gainedXp;
+          addLoot(act.out, act.q);
+          if (act.rare && Math.random() < 1 / act.rare.c) addLoot(act.rare.id, 1);
 
-            if (state.prof === "mining" || (act.out && act.out.startsWith("ore_"))) {
-              const rock = nearestOreInRange();
-              const fx = rock ? rock.x : px;
-              const fy = rock ? rock.y - 38 : py - 38;
-              addOreXpFloat(fx, fy, `+${gainedXp} Mining XP`);
+          if (state.prof === "mining" || (act.out && act.out.startsWith("ore_"))) {
+            const rock = nearestOreInRange();
+            if (rock) {
+              addOreXpFloat(rock.x, rock.y - 38, `+${gainedXp} Mining XP`);
             }
-            inventoryOrSkillChanged = true;
-          } else {
-            state.task = null;
-            banner("Out of materials — stopped skill.");
-            inventoryOrSkillChanged = true;
           }
+          inventoryOrSkillChanged = true;
+        } else {
+          state.task = null;
+          banner("Out of materials — stopped skill.");
+          inventoryOrSkillChanged = true;
         }
       }
     }
@@ -1170,6 +1174,7 @@ function travelToTownSpawn() {
   freeCam = false;
   walkGoal = null;
   pendingTap = null;
+  enforceRangeForActiveTask();
   state.homeOverlay = "none";
   banner(`🏰 Arrived at ${world.townSpawn.label} spawn (Safe Zone).`);
   save();
@@ -1207,6 +1212,7 @@ function travelToZoneNode(id) {
   freeCam = false;
   walkGoal = null;
   pendingTap = null;
+  enforceRangeForActiveTask();
   state.homeOverlay = "none";
   save();
   render();
@@ -1226,6 +1232,7 @@ function travelToWorldMap(worldId) {
   freeCam = false;
   walkGoal = null;
   pendingTap = null;
+  enforceRangeForActiveTask();
   state.homeOverlay = "none";
   banner(`🌀 Traveled to ${w.name} (${w.tierRange}).`);
   save();
@@ -1243,6 +1250,7 @@ function render() {
   if (!main) return;
 
   try {
+    enforceRangeForActiveTask();
     const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
     const st = stats();
     const inTown = isInTown();
@@ -1549,7 +1557,7 @@ function render() {
           ${activeSkill ? `
             <div class="parchment-card rounded-2xl p-3 space-y-1.5">
               <div class="flex justify-between text-xs font-extrabold text-amber-950">
-                <span>${(state.prof === "mining" || state.prof === "woodcutting") ? "In node radius" : "Training"} • <span class="capitalize">${state.prof}</span></span>
+                <span>${requiresFieldRange ? "In node radius" : "Active"} • <span class="capitalize">${state.prof}</span></span>
                 <span class="text-sky-800">${ITEMS[activeSkill.out].name}</span>
               </div>
               <div class="w-full h-2.5 rounded-full bg-amber-950/15 overflow-hidden">
