@@ -34,7 +34,7 @@
       <div class="text-center">
         <div class="text-2xl">⚔️</div>
         <h2 class="text-base font-extrabold text-amber-400">Choose Starter Path</h2>
-        <p class="text-[11px] text-slate-300">Start on Map 1 (Tiers 1–3). Match weapon, ammo/runes, and food to your style.</p>
+        <p class="text-[11px] text-slate-300">Start on Map 1 (Tiers 1–3). Equipped armor & weapons render directly on your character.</p>
       </div>
       <button onclick="pickStarter('melee')" class="w-full p-2.5 rounded-xl bg-slate-900/90 border border-amber-500/40 text-left text-xs font-bold text-amber-300">⚔️ Melee Vanguard (T1 Bronze Blade)</button>
       <button onclick="pickStarter('range')" class="w-full p-2.5 rounded-xl bg-slate-900/90 border border-sky-500/40 text-left text-xs font-bold text-sky-300">🏹 Ranged Scout (T1 Hunter Bow + 60 Arrows)</button>
@@ -126,6 +126,30 @@ const SKIN_TONES = [
   { id: "#633b22", label: "Deep" }
 ];
 
+const TIER_PALETTES = {
+  melee: {
+    T1: { primary: "#b87a3d", secondary: "#8c5624", trim: "#eab308", blade: "#d99b52", glow: null },
+    T2: { primary: "#94a3b8", secondary: "#64748b", trim: "#e2e8f0", blade: "#cbd5e1", glow: null },
+    T3: { primary: "#2563eb", secondary: "#1e3a8a", trim: "#93c5fd", blade: "#60a5fa", glow: null },
+    T4: { primary: "#0f766e", secondary: "#134e4a", trim: "#5eead4", blade: "#2dd4bf", glow: "#2dd4bf" },
+    T5: { primary: "#1e293b", secondary: "#0f172a", trim: "#38bdf8", blade: "#38bdf8", glow: "#38bdf8" }
+  },
+  range: {
+    T1: { primary: "#9a5b32", secondary: "#6b3e22", trim: "#d6a472", blade: "#92400e", glow: null },
+    T2: { primary: "#6b4423", secondary: "#4a2e16", trim: "#eab308", blade: "#78350f", glow: null },
+    T3: { primary: "#15803d", secondary: "#14532d", trim: "#86efac", blade: "#166534", glow: null },
+    T4: { primary: "#1d4ed8", secondary: "#1e3a8a", trim: "#93c5fd", blade: "#38bdf8", glow: "#38bdf8" },
+    T5: { primary: "#991b1b", secondary: "#450a0a", trim: "#fca5a5", blade: "#f87171", glow: "#ef4444" }
+  },
+  mage: {
+    T1: { primary: "#7c583a", secondary: "#573c26", trim: "#d6b892", blade: "#f97316", glow: null },
+    T2: { primary: "#1d4ed8", secondary: "#1e3a8a", trim: "#93c5fd", blade: "#38bdf8", glow: null },
+    T3: { primary: "#5b21b6", secondary: "#3b0764", trim: "#facc15", blade: "#a855f7", glow: "#c084fc" },
+    T4: { primary: "#312e81", secondary: "#1e1b4b", trim: "#38bdf8", blade: "#67e8f9", glow: "#38bdf8" },
+    T5: { primary: "#1e1b4b", secondary: "#090d16", trim: "#e879f9", blade: "#f0abfc", glow: "#e879f9" }
+  }
+};
+
 const ITEMS = {
   log_t1: { name: "T1 Ash Log", icon: "🪵", cat: "Resource", val: 6 },
   log_t1b: { name: "T1 Willow Log", icon: "🪵", cat: "Resource", val: 10 },
@@ -182,19 +206,41 @@ const ITEMS = {
   rune_t2: { name: "T2 Storm Runes", icon: "⚡", cat: "Rune", val: 26 },
 
   wep_t1: { name: "T1 Bronze Blade", icon: "🗡️", cat: "Weapon", styleType: "melee", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 7, val: 60 },
+  body_t1: { name: "T1 Bronze Platebody", icon: "👕", cat: "Body", armorStyle: "melee", tier: "T1", reqLv: 1, bar: "bar_t1", def: 9, str: 4, val: 65 },
+  legs_t1: { name: "T1 Bronze Platelegs", icon: "👖", cat: "Legs", armorStyle: "melee", tier: "T1", reqLv: 1, bar: "bar_t1", def: 7, str: 3, val: 58 },
+  shield_t1: { name: "T1 Bronze Kiteshield", icon: "🛡️", cat: "Offhand", armorStyle: "melee", tier: "T1", reqLv: 1, bar: "bar_t1", def: 8, val: 55 },
+
+  wep_t2: { name: "T2 Steel Saber", icon: "⚔️", cat: "Weapon", styleType: "melee", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 18, val: 165 },
+  body_t2: { name: "T2 Steel Platebody", icon: "👕", cat: "Body", armorStyle: "melee", tier: "T2", reqLv: 15, bar: "bar_t2", def: 22, str: 12, val: 185 },
+  legs_t2: { name: "T2 Steel Platelegs", icon: "👖", cat: "Legs", armorStyle: "melee", tier: "T2", reqLv: 15, bar: "bar_t2", def: 17, str: 9, val: 160 },
+
+  wep_t3: { name: "T3 Cobalt Longsword", icon: "🗡️", cat: "Weapon", styleType: "melee", tier: "T3", reqLv: 35, bar: "bar_t3", atk: 38, str: 40, val: 420 },
+  body_t3: { name: "T3 Cobalt Platebody", icon: "👕", cat: "Body", armorStyle: "melee", tier: "T3", reqLv: 35, bar: "bar_t3", def: 44, str: 22, val: 460 },
+  legs_t3: { name: "T3 Cobalt Platelegs", icon: "👖", cat: "Legs", armorStyle: "melee", tier: "T3", reqLv: 35, bar: "bar_t3", def: 35, str: 18, val: 410 },
+
   bow_t1: { name: "T1 Hunter Bow", icon: "🏹", cat: "Weapon", styleType: "range", ammoType: "arrow", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 6, val: 65 },
+  rbody_t1: { name: "T1 Leather Jerkin", icon: "🦺", cat: "Body", armorStyle: "range", tier: "T1", reqLv: 1, bar: "bar_t1", def: 7, atk: 5, val: 60 },
+  bow_t2: { name: "T2 Studded Longbow", icon: "🏹", cat: "Weapon", styleType: "range", ammoType: "arrow", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 17, val: 170 },
+  rbody_t2: { name: "T2 Studded Ranger Vest", icon: "🦺", cat: "Body", armorStyle: "range", tier: "T2", reqLv: 15, bar: "bar_t2", def: 18, atk: 12, val: 175 },
+  rbody_t3: { name: "T3 Teal Ranger Coat", icon: "🦺", cat: "Body", armorStyle: "range", tier: "T3", reqLv: 35, bar: "bar_t3", def: 36, atk: 24, val: 430 },
+  rbody_t5: { name: "T5 Crimson Dragonhide", icon: "🦺", cat: "Body", armorStyle: "range", tier: "T5", reqLv: 55, bar: "bar_t3", def: 64, atk: 45, val: 2400 },
+
   wand_t1: { name: "T1 Ember Wand", icon: "🪄", cat: "Weapon", styleType: "mage", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 7, val: 65 },
-  staff_t2: { name: "T2 Runed Staff", icon: "🔮", cat: "Weapon", styleType: "mage", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 19, val: 175 },
-  body_t1: { name: "T1 Bronze Chainbody", icon: "👕", cat: "Body", tier: "T1", reqLv: 5, bar: "bar_t1", def: 8, str: 4, val: 65 },
+  mbody_t1: { name: "T1 Apprentice Robe", icon: "👘", cat: "Body", armorStyle: "mage", tier: "T1", reqLv: 1, bar: "bar_t1", def: 6, atk: 6, val: 60 },
+  staff_t2: { name: "T2 Mystic Crystal Staff", icon: "🔮", cat: "Weapon", styleType: "mage", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 19, val: 175 },
+  mbody_t2: { name: "T2 Mystic Blue Robe", icon: "👘", cat: "Body", armorStyle: "mage", tier: "T2", reqLv: 15, bar: "bar_t2", def: 16, atk: 16, val: 180 },
+  mbody_t3: { name: "T3 Enchanted Violet Robe", icon: "👘", cat: "Body", armorStyle: "mage", tier: "T3", reqLv: 35, bar: "bar_t3", def: 32, atk: 32, val: 440 },
+  mbody_t5: { name: "T5 Archmage Runic Robe", icon: "👘", cat: "Body", armorStyle: "mage", tier: "T5", reqLv: 55, bar: "bar_t3", def: 58, atk: 55, val: 2500 },
+
   neck_t1: { name: "Bronze Pendant", icon: "📿", cat: "Necklace", tier: "T1", reqLv: 3, bar: "bar_t1", atk: 4, def: 4, val: 55 },
   ring_t1: { name: "Bronze Signet Ring", icon: "💍", cat: "Ring", tier: "T1", reqLv: 4, bar: "bar_t1", str: 5, val: 55 },
   brace_t1: { name: "Bronze Bracer", icon: "⌚", cat: "Bracelet", tier: "T1", reqLv: 4, bar: "bar_t1", def: 6, val: 55 },
-  wep_t2: { name: "T2 Steel Saber", icon: "⚔️", cat: "Weapon", styleType: "melee", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 18, val: 165 },
-  body_t2: { name: "T2 Steel Platebody", icon: "👕", cat: "Body", tier: "T2", reqLv: 18, bar: "bar_t2", def: 22, str: 12, val: 185 },
   neck_t2: { name: "Steel Torc", icon: "📿", cat: "Necklace", tier: "T2", reqLv: 16, bar: "bar_t2", atk: 10, def: 9, val: 140 },
   ring_t2: { name: "Steel Band", icon: "💍", cat: "Ring", tier: "T2", reqLv: 17, bar: "bar_t2", str: 12, val: 140 },
   brace_t2: { name: "Steel Vambrace", icon: "⌚", cat: "Bracelet", tier: "T2", reqLv: 17, bar: "bar_t2", def: 14, val: 140 },
+
   rare_blade: { name: "T5 Voidfang Blade", icon: "🗡️", cat: "Weapon", styleType: "melee", tier: "T5", reqLv: 50, bar: "bar_t3", atk: 85, str: 90, rare: true, val: 8500 },
+  body_t5: { name: "T5 Voidrune Platebody", icon: "👕", cat: "Body", armorStyle: "melee", tier: "T5", reqLv: 55, bar: "bar_t3", def: 78, str: 48, rare: true, val: 7200 },
   rare_pet: { name: "Cinder Blorch Pet", icon: "🧡", cat: "Pet", rare: true, val: 0 },
   rare_relic: { name: "Ancient Cinder Core", icon: "🔥", cat: "Relic", rare: true, val: 1600 }
 };
@@ -212,11 +258,11 @@ const WORLDS = [
 
 const MAP_NODES = [
   { id: "town", worldId: "map1", isTown: true, name: "Ashen Town", lv: "Safe", x: 50, y: 52, tier: 0, hp: 1, maxHit: 0, xp: 0, gold: [0, 0], mobName: "Town Guard", mobLv: 100, mobIcon: "🛡️", sideMob: "Villager", sideLv: 1, sideIcon: "🧑‍🌾", drops: [] },
-  { id: "t1_camp", worldId: "map1", name: "T1 Meadow Camp", lv: "Tier 1", x: 26, y: 36, tier: 1, hp: 32, maxHit: 4, xp: 45, gold: [12, 26], mobName: "Blorch", mobLv: 12, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 10, sideIcon: "🔥", drops: [{ item: "food_t1", c: 3 }, { item: "bar_t1", c: 5 }, { item: "wep_t1", c: 22 }, { item: "rare_pet", c: 450 }] },
+  { id: "t1_camp", worldId: "map1", name: "T1 Meadow Camp", lv: "Tier 1", x: 26, y: 36, tier: 1, hp: 32, maxHit: 4, xp: 45, gold: [12, 26], mobName: "Blorch", mobLv: 12, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 10, sideIcon: "🔥", drops: [{ item: "food_t1", c: 3 }, { item: "bar_t1", c: 5 }, { item: "body_t1", c: 12 }, { item: "legs_t1", c: 14 }, { item: "wep_t1", c: 18 }, { item: "rare_pet", c: 450 }] },
   { id: "mine_quarry", worldId: "map1", name: "Mining Quarry", lv: "Ores T1–T2", x: 24, y: 78, tier: 1, hp: 38, maxHit: 5, xp: 52, gold: [14, 30], mobName: "Stone Imp", mobLv: 15, mobIcon: "🪨", sideMob: "Fizzik", sideLv: 12, sideIcon: "🔥", drops: [{ item: "ore_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
   { id: "tree_grove", worldId: "map1", name: "Timber Grove", lv: "Trees T1–T2", x: 83, y: 18, tier: 1, hp: 38, maxHit: 5, xp: 52, gold: [14, 30], mobName: "Stone Imp", mobLv: 15, mobIcon: "🪨", sideMob: "Fizzik", sideLv: 12, sideIcon: "🔥", drops: [{ item: "log_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
-  { id: "t2_camp", worldId: "map1", name: "T2 Highland Ridge", lv: "Tier 2", x: 60, y: 42, tier: 2, hp: 82, maxHit: 10, xp: 105, gold: [35, 75], mobName: "Mutant Blorch", mobLv: 45, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 38, sideIcon: "🔥", drops: [{ item: "bar_t2", c: 4 }, { item: "food_t2", c: 3 }, { item: "wep_t2", c: 26 }] },
-  { id: "t3_camp", worldId: "map1", name: "T3 Deep Outpost", lv: "Tier 3", x: 50, y: 15, tier: 3, hp: 185, maxHit: 20, xp: 220, gold: [85, 180], mobName: "Elder Blorch", mobLv: 111, mobIcon: "🧡", sideMob: "Mutant Fizzik", sideLv: 103, sideIcon: "🔥", drops: [{ item: "bar_t3", c: 4 }, { item: "food_t3", c: 3 }, { item: "rare_blade", c: 65 }] }
+  { id: "t2_camp", worldId: "map1", name: "T2 Highland Ridge", lv: "Tier 2", x: 60, y: 42, tier: 2, hp: 82, maxHit: 10, xp: 105, gold: [35, 75], mobName: "Mutant Blorch", mobLv: 45, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 38, sideIcon: "🔥", drops: [{ item: "bar_t2", c: 4 }, { item: "food_t2", c: 3 }, { item: "body_t2", c: 18 }, { item: "wep_t2", c: 22 }] },
+  { id: "t3_camp", worldId: "map1", name: "T3 Deep Outpost", lv: "Tier 3", x: 50, y: 15, tier: 3, hp: 185, maxHit: 20, xp: 220, gold: [85, 180], mobName: "Elder Blorch", mobLv: 111, mobIcon: "🧡", sideMob: "Mutant Fizzik", sideLv: 103, sideIcon: "🔥", drops: [{ item: "bar_t3", c: 4 }, { item: "food_t3", c: 3 }, { item: "body_t3", c: 24 }, { item: "rare_blade", c: 65 }] }
 ];
 
 const PROFESSIONS = {
@@ -262,15 +308,19 @@ const PROFESSIONS = {
   ],
   smithing: [
     { id: "s1", name: "Smelt Bronze Bar (2x Rough Ore)", tier: "T1", lv: 1, xp: 32, ms: 2700, req: { ore_t1: 2 }, out: "bar_t1", q: 1 },
-    { id: "s2", name: "Smelt Steel Bar (2x Dense Ore)", tier: "T2", lv: 16, xp: 78, ms: 3600, req: { ore_t2: 2 }, out: "bar_t2", q: 1 },
-    { id: "s3", name: "Forge T1 Bronze Blade (2x Bronze Bar)", tier: "T1", lv: 5, xp: 55, ms: 3200, req: { bar_t1: 2 }, out: "wep_t1", q: 1 },
-    { id: "s4", name: "Forge T1 Bronze Chainbody (3x Bronze Bar)", tier: "T1", lv: 8, xp: 72, ms: 3600, req: { bar_t1: 3 }, out: "body_t1", q: 1 }
+    { id: "s2", name: "Smelt Steel Bar (2x Dense Ore)", tier: "T2", lv: 15, xp: 78, ms: 3600, req: { ore_t2: 2 }, out: "bar_t2", q: 1 },
+    { id: "s2c", name: "Smelt Cobalt Bar (2x Cobalt Ore)", tier: "T3", lv: 35, xp: 145, ms: 4200, req: { ore_t3: 2 }, out: "bar_t3", q: 1 },
+    { id: "s3", name: "Forge T1 Bronze Blade (2x Bronze Bar)", tier: "T1", lv: 1, xp: 55, ms: 3200, req: { bar_t1: 2 }, out: "wep_t1", q: 1 },
+    { id: "s4", name: "Forge T1 Bronze Platebody (3x Bronze Bar)", tier: "T1", lv: 1, xp: 72, ms: 3600, req: { bar_t1: 3 }, out: "body_t1", q: 1 },
+    { id: "s4b", name: "Forge T1 Bronze Platelegs (2x Bronze Bar)", tier: "T1", lv: 1, xp: 62, ms: 3300, req: { bar_t1: 2 }, out: "legs_t1", q: 1 },
+    { id: "s5", name: "Forge T2 Steel Platebody (3x Steel Bar)", tier: "T2", lv: 15, xp: 130, ms: 4000, req: { bar_t2: 3 }, out: "body_t2", q: 1 },
+    { id: "s6", name: "Forge T3 Cobalt Platebody (3x Cobalt Bar)", tier: "T3", lv: 35, xp: 240, ms: 4600, req: { bar_t3: 3 }, out: "body_t3", q: 1 }
   ],
   crafting: [
     { id: "cr1", name: "Craft T1 Ash Bow Limb (2x Ash Log)", tier: "T1", lv: 1, xp: 30, ms: 2400, req: { log_t1: 2 }, out: "limb_t1", q: 1 },
     { id: "cr2", name: "Craft 15x T1 Bronze Arrows (1x Limb + 1x Bronze Bar)", tier: "T1", lv: 3, xp: 44, ms: 2600, req: { limb_t1: 1, bar_t1: 1 }, out: "arrow_t1", q: 15 },
-    { id: "cr3", name: "Craft T1 Bronze Pickaxe (2x Bronze Bar + 1x Ash Log)", tier: "T1", lv: 6, xp: 62, ms: 3000, req: { bar_t1: 2, log_t1: 1 }, out: "tool_pick_t1", q: 1 },
-    { id: "cr4", name: "Craft T1 Bronze Hatchet (2x Bronze Bar + 1x Ash Log)", tier: "T1", lv: 6, xp: 62, ms: 3000, req: { bar_t1: 2, log_t1: 1 }, out: "tool_axe_t1", q: 1 },
+    { id: "cr3", name: "Craft T1 Leather Jerkin (2x Ash Log + 1x Bronze Bar)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, bar_t1: 1 }, out: "rbody_t1", q: 1 },
+    { id: "cr4", name: "Craft T1 Apprentice Robe (2x Ash Log + 1x Wild Mint)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, herb_t1: 1 }, out: "mbody_t1", q: 1 },
     { id: "cr5", name: "Craft T2 Birch Bow Limb (2x Birch Log)", tier: "T2", lv: 15, xp: 74, ms: 3200, req: { log_t2: 2 }, out: "limb_t2", q: 1 },
     { id: "cr6", name: "Craft Lucky Prospect Charm (2x Steel Bar + 1x Moonlily)", tier: "T2", lv: 18, xp: 96, ms: 3500, req: { bar_t2: 2, herb_t2: 1 }, out: "charm_lucky", q: 1, rare: { id: "rare_relic", c: 120 } }
   ],
@@ -310,17 +360,17 @@ const HILL_TERRACES = [
 
 const MARKET_LISTINGS = [
   { id: "mk1", seller: "IronCooker", itemId: "food_t1", qty: 10, price: 110, note: "+14 HP meals for Tier 1 runs" },
-  { id: "mk2", seller: "ForgeMaster", itemId: "food_t2b", qty: 8, price: 260, note: "+46 HP catfish meals" },
-  { id: "mk3", seller: "OreRunner", itemId: "ore_t2", qty: 10, price: 165, note: "Dense ore bundle" },
-  { id: "mk4", seller: "TimberLine", itemId: "log_t2", qty: 10, price: 150, note: "Birch logs for crafting" },
+  { id: "mk2", seller: "ForgeMaster", itemId: "body_t1", qty: 1, price: 85, note: "Visible T1 Bronze Platebody" },
+  { id: "mk3", seller: "ForgeMaster", itemId: "body_t2", qty: 1, price: 240, note: "Visible T2 Steel Platebody" },
+  { id: "mk4", seller: "CobaltSmith", itemId: "body_t3", qty: 1, price: 540, note: "Visible T3 Cobalt Platebody" },
   { id: "mk5", seller: "BladeSmith", itemId: "wep_t2", qty: 1, price: 320, note: "Tempered T2 Steel Saber" },
-  { id: "mk6", seller: "QuiverGuild", itemId: "arrow_t1", qty: 30, price: 95, note: "Bronze arrows for ranged combat" },
-  { id: "mk7", seller: "ArcaneScribe", itemId: "rune_t1", qty: 30, price: 105, note: "Ember runes for spellcasting" }
+  { id: "mk6", seller: "QuiverGuild", itemId: "rbody_t1", qty: 1, price: 80, note: "Visible T1 Leather Jerkin" },
+  { id: "mk7", seller: "ArcaneScribe", itemId: "mbody_t1", qty: 1, price: 80, note: "Visible T1 Apprentice Robe" }
 ];
 
 const QUESTS = [
-  { id: "q1", title: "Frontier Patrol", desc: "Defeat 10 enemies on Map 1 (Tiers 1–3).", ok: s => s.totalKills >= 10, rew: "+200g & 10x Cooked Minnow", claim: s => { s.gold += 200; s.bank.food_t1 = (s.bank.food_t1 || 0) + 10; } },
-  { id: "q2", title: "Smelter's Path", desc: "Smelt 5 T1 Bronze Bars.", ok: s => (s.bank.bar_t1 || 0) >= 5, rew: "+400g & 8x Cooked Trout", claim: s => { s.gold += 400; s.bank.food_t2 = (s.bank.food_t2 || 0) + 8; } }
+  { id: "q1", title: "Frontier Patrol", desc: "Defeat 10 enemies on Map 1 (Tiers 1–3).", ok: s => s.totalKills >= 10, rew: "+200g & T1 Bronze Platebody", claim: s => { s.gold += 200; addLoot("body_t1", 1); } },
+  { id: "q2", title: "Smelter's Path", desc: "Smelt 5 T1 Bronze Bars.", ok: s => (s.bank.bar_t1 || 0) >= 5, rew: "+400g & T1 Bronze Platelegs", claim: s => { s.gold += 400; addLoot("legs_t1", 1); } }
 ];
 
 const SKILL_RANK_KEYS = ["atk", "mage", "hp", "range", "def", "mining", "woodcutting", "fishing", "cooking", "smithing", "crafting", "herbalism"];
@@ -362,7 +412,7 @@ const defState = () => ({
   whisperTarget: null,
   chat: [
     { ch: "World", who: "<OLD> SilentMayhem · Lv 115", msg: "wts t1 wave t2 ember and t2 wilds 2.5k for all." },
-    { ch: "World", who: "Warrior · Lv 29", msg: "anyone cooking fish or crafting arrows?" }
+    { ch: "World", who: "Warrior · Lv 29", msg: "anyone cooking fish or smithing bronze armor?" }
   ],
   task: { type: "combat", campId: "t1_camp" }
 });
@@ -390,6 +440,7 @@ function createInitialBots() {
   const hairColors = ["#2b1d14", "#7c3f1d", "#1e1b18", "#d97706", "#94a3b8"];
   const tunicColors = ["#334155", "#1e3a5f", "#2d5a27", "#7c2d12", "#4c3b6e", "#6e5632"];
   const skinTones = ["#eab693", "#f3c6a5", "#d1966a", "#9c623d"];
+  const tiers = ["T1", "T2", "T3", "T1", "T2"];
 
   return names.map((name, i) => {
     const role = roles[i % roles.length];
@@ -412,6 +463,7 @@ function createInitialBots() {
       range: role.style === "range" ? baseXp : (i * 16) % 420,
       mage: role.style === "mage" ? baseXp : (i * 19) % 460
     };
+    const armorTier = role.kind === "combat" ? tiers[i % tiers.length] : null;
     return {
       id: "bot_" + (i + 1),
       name,
@@ -421,6 +473,8 @@ function createInitialBots() {
       tunicColor: tunicColors[i % tunicColors.length],
       skinColor: skinTones[i % skinTones.length],
       cloak: i % 3 === 0,
+      armorTier,
+      armorStyle: role.style || "melee",
       x,
       y,
       goalX: x,
@@ -504,8 +558,8 @@ let dragState = null;
 let pinchState = null;
 
 const friendlyEntities = [
-  { id: "ally_buddy", name: "Buddy", roleLabel: "Ally", icon: "🤝", hairStyle: "short", hairColor: "#4a2e1b", tunicColor: "#2d4c3e", skinColor: "#eab693", cloak: false, x: 1030, y: 955 },
-  { id: "ally_jayna", name: "Jayna", roleLabel: "Ranger", icon: "🏹", hairStyle: "long", hairColor: "#7c3f1d", tunicColor: "#3b4d6b", skinColor: "#f3c6a5", cloak: true, x: 1105, y: 895 }
+  { id: "ally_buddy", name: "Buddy", roleLabel: "Ally", icon: "🤝", hairStyle: "short", hairColor: "#4a2e1b", tunicColor: "#2d4c3e", skinColor: "#eab693", cloak: false, armorTier: "T1", armorStyle: "melee", x: 1030, y: 955 },
+  { id: "ally_jayna", name: "Jayna", roleLabel: "Ranger", icon: "🏹", hairStyle: "long", hairColor: "#7c3f1d", tunicColor: "#3b4d6b", skinColor: "#f3c6a5", cloak: true, armorTier: "T2", armorStyle: "range", x: 1105, y: 895 }
 ];
 
 function makeStationaryMobs() {
@@ -594,6 +648,32 @@ function getRealisticGroundPattern(ctx, world) {
   const pat = ctx.createPattern(tile, "repeat");
   groundPatternCache[world.id] = pat;
   return pat;
+}
+
+function getPlayerEquipmentVisuals() {
+  const bodyGear = state.gearBag.find(x => x.uid === state.equipped.Body);
+  const bodyItem = bodyGear ? ITEMS[bodyGear.baseId] : null;
+  const legsGear = state.gearBag.find(x => x.uid === state.equipped.Legs);
+  const legsItem = legsGear ? ITEMS[legsGear.baseId] : null;
+  const wepGear = state.gearBag.find(x => x.uid === state.equipped.Weapon);
+  const wepItem = wepGear ? ITEMS[wepGear.baseId] : null;
+  const offGear = state.gearBag.find(x => x.uid === state.equipped.Offhand);
+  const offItem = offGear ? ITEMS[offGear.baseId] : null;
+
+  const armorTier = bodyItem?.tier || legsItem?.tier || null;
+  const armorStyle = bodyItem?.armorStyle || legsItem?.armorStyle || wepItem?.styleType || state.style || "melee";
+  const weaponTier = wepItem?.tier || "T1";
+  const styleKey = wepItem?.styleType || state.style || "melee";
+
+  return {
+    armorTier,
+    armorStyle,
+    hasBody: !!bodyItem,
+    hasLegs: !!legsItem,
+    hasShield: !!offItem,
+    weaponTier,
+    styleKey
+  };
 }
 
 function formatDuration(ms) {
@@ -1498,8 +1578,17 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ringColor = null,
     bob = 0,
     styleKey = "melee",
+    armorTier = null,
+    armorStyle = null,
+    weaponTier = "T1",
+    hasLegs = false,
+    hasShield = false,
     scale = 1.28
   } = opts;
+
+  const effArmorStyle = armorStyle || styleKey || "melee";
+  const armorPal = armorTier && TIER_PALETTES[effArmorStyle]?.[armorTier] ? TIER_PALETTES[effArmorStyle][armorTier] : null;
+  const wepPal = TIER_PALETTES[styleKey]?.[weaponTier] || TIER_PALETTES.melee.T1;
 
   ctx.save();
   ctx.translate(x, y + bob);
@@ -1510,6 +1599,16 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.fillStyle = "rgba(15, 23, 42, 0.36)";
   ctx.fill();
 
+  if (armorPal?.glow) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.strokeStyle = armorPal.glow;
+    ctx.globalAlpha = 0.32;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   if (ringColor) {
     ctx.beginPath();
     ctx.arc(0, 1, 18, 0, Math.PI * 2);
@@ -1518,21 +1617,22 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.stroke();
   }
 
-  if (cloak) {
+  if (cloak || armorTier === "T5") {
     ctx.beginPath();
     ctx.moveTo(-9, -3);
     ctx.quadraticCurveTo(-13, 8, -9, 13);
     ctx.lineTo(9, 13);
     ctx.quadraticCurveTo(13, 8, 9, -3);
     ctx.closePath();
-    ctx.fillStyle = "#7f1d1d";
+    ctx.fillStyle = armorTier === "T5" ? "#450a0a" : "#7f1d1d";
     ctx.fill();
     ctx.lineWidth = 1.4;
-    ctx.strokeStyle = "#290b0b";
+    ctx.strokeStyle = "#1c0909";
     ctx.stroke();
   }
 
-  ctx.fillStyle = "#3e2723";
+  // Legs / Platelegs / Greaves
+  ctx.fillStyle = armorPal && (hasLegs || armorTier) ? armorPal.secondary : "#3e2723";
   ctx.beginPath();
   ctx.roundRect(-6.5, 5, 5, 9, 2);
   ctx.roundRect(1.5, 5, 5, 9, 2);
@@ -1541,38 +1641,115 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
+  if (armorPal && (hasLegs || armorTier)) {
+    ctx.fillStyle = armorPal.primary;
+    ctx.fillRect(-6.2, 6, 4.4, 5.5);
+    ctx.fillRect(1.8, 6, 4.4, 5.5);
+    ctx.fillStyle = armorPal.trim;
+    ctx.fillRect(-5.2, 7.5, 2.4, 1.5);
+    ctx.fillRect(2.8, 7.5, 2.4, 1.5);
+  }
+
+  // Torso / Tunic or Equipped Tier Armor
   ctx.beginPath();
   ctx.ellipse(0, 1, 10.5, 8.2, 0, 0, Math.PI * 2);
-  ctx.fillStyle = tunicColor;
+  ctx.fillStyle = armorPal ? armorPal.primary : tunicColor;
   ctx.fill();
   ctx.lineWidth = 1.8;
   ctx.strokeStyle = "#1e1b18";
   ctx.stroke();
 
-  ctx.fillStyle = skinColor;
+  if (armorPal) {
+    if (effArmorStyle === "melee") {
+      // Breastplate chest bevel + belt + pauldrons
+      ctx.beginPath();
+      ctx.moveTo(-6.5, -3);
+      ctx.lineTo(0, 3.5);
+      ctx.lineTo(6.5, -3);
+      ctx.strokeStyle = armorPal.trim;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = armorPal.secondary;
+      ctx.fillRect(-9.2, 2.5, 18.4, 2.4);
+      ctx.fillStyle = armorPal.trim;
+      ctx.fillRect(-2, 2.2, 4, 3);
+
+      // Shoulder pauldrons
+      ctx.fillStyle = armorPal.primary;
+      ctx.strokeStyle = "#1e1b18";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(-9.8, -2.5, 4.3, 0, Math.PI * 2);
+      ctx.arc(9.8, -2.5, 4.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (effArmorStyle === "range") {
+      // Crossed leather/dragonhide chest straps & quiver hint
+      ctx.strokeStyle = armorPal.trim;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-6, -4);
+      ctx.lineTo(6, 4);
+      ctx.moveTo(6, -4);
+      ctx.lineTo(-6, 4);
+      ctx.stroke();
+    } else if (effArmorStyle === "mage") {
+      // Arcane robe trim & collar runes
+      ctx.strokeStyle = armorPal.trim;
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(-3.5, -5.5);
+      ctx.lineTo(-3.5, 8);
+      ctx.moveTo(3.5, -5.5);
+      ctx.lineTo(3.5, 8);
+      ctx.stroke();
+    }
+  }
+
+  // Hands / Gauntlets
+  ctx.fillStyle = armorPal ? armorPal.secondary : skinColor;
   ctx.beginPath();
-  ctx.arc(-10.5, 1.5, 3, 0, Math.PI * 2);
-  ctx.arc(10.5, 1.5, 3, 0, Math.PI * 2);
+  ctx.arc(-10.5, 1.5, 3.1, 0, Math.PI * 2);
+  ctx.arc(10.5, 1.5, 3.1, 0, Math.PI * 2);
   ctx.fill();
 
+  // Offhand Kiteshield if equipped
+  if (hasShield) {
+    const sPal = armorPal || TIER_PALETTES.melee.T1;
+    ctx.beginPath();
+    ctx.moveTo(-14.5, -4);
+    ctx.lineTo(-8.5, -4);
+    ctx.lineTo(-8.5, 4);
+    ctx.lineTo(-11.5, 8);
+    ctx.lineTo(-14.5, 4);
+    ctx.closePath();
+    ctx.fillStyle = sPal.primary;
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = sPal.trim;
+    ctx.stroke();
+  }
+
+  // Weapon scaled to equipped tier
   if (styleKey === "melee") {
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = wepPal.blade;
+    ctx.lineWidth = weaponTier === "T5" ? 3.2 : 2.6;
     ctx.beginPath();
     ctx.moveTo(10.5, 1.5);
-    ctx.lineTo(19, -11);
+    ctx.lineTo(20, -12);
     ctx.stroke();
-    ctx.strokeStyle = "#d97706";
+    ctx.strokeStyle = wepPal.trim;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(8.5, -1.5);
     ctx.lineTo(13, 2);
     ctx.stroke();
   } else if (styleKey === "range") {
-    ctx.strokeStyle = "#92400e";
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = wepPal.blade;
+    ctx.lineWidth = 2.3;
     ctx.beginPath();
-    ctx.arc(11.5, 0, 9.5, -1.15, 1.15);
+    ctx.arc(11.5, 0, 9.8, -1.15, 1.15);
     ctx.stroke();
   } else if (styleKey === "mage") {
     ctx.strokeStyle = "#78350f";
@@ -1582,11 +1759,12 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.lineTo(13, -13);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(13, -15, 3.6, 0, Math.PI * 2);
-    ctx.fillStyle = "#38bdf8";
+    ctx.arc(13, -15, 3.8, 0, Math.PI * 2);
+    ctx.fillStyle = wepPal.blade;
     ctx.fill();
   }
 
+  // Head
   ctx.beginPath();
   ctx.arc(0, -8.5, 6.8, 0, Math.PI * 2);
   ctx.fillStyle = skinColor;
@@ -1595,6 +1773,7 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.strokeStyle = "#1e1b18";
   ctx.stroke();
 
+  // Hair styles
   ctx.fillStyle = hairColor;
   ctx.strokeStyle = "#1e1b18";
   ctx.lineWidth = 1.2;
@@ -1898,6 +2077,10 @@ function drawArena() {
       tunicColor: f.tunicColor,
       skinColor: f.skinColor,
       cloak: f.cloak,
+      armorTier: f.armorTier,
+      armorStyle: f.armorStyle,
+      weaponTier: f.armorTier || "T1",
+      hasLegs: true,
       ringColor: "#38bdf8",
       styleKey: f.id === "ally_jayna" ? "range" : "melee",
       scale: 1.24
@@ -1916,6 +2099,10 @@ function drawArena() {
       tunicColor: b.tunicColor,
       skinColor: b.skinColor,
       cloak: b.cloak,
+      armorTier: b.armorTier,
+      armorStyle: b.armorStyle,
+      weaponTier: b.armorTier || "T1",
+      hasLegs: !!b.armorTier,
       ringColor: b.isMoving ? "#fde047" : null,
       bob: b.isMoving ? Math.sin(pulseTimer * 2.5) * 1.5 : 0,
       styleKey: b.role?.style || "melee",
@@ -1968,15 +2155,21 @@ function drawArena() {
 
   const pBob = walkGoal ? Math.sin(pulseTimer * 2.5) * 1.5 : Math.cos(pulseTimer * 1.2) * 1.2;
   const app = state.appearance || defState().appearance;
+  const eqVis = getPlayerEquipmentVisuals();
   drawHumanSprite(ctx, px, py, {
     hairStyle: app.hairStyle,
     hairColor: app.hairColor,
     tunicColor: app.tunicColor,
     skinColor: app.skinColor,
     cloak: app.cloak,
+    armorTier: eqVis.armorTier,
+    armorStyle: eqVis.armorStyle,
+    weaponTier: eqVis.weaponTier,
+    hasLegs: eqVis.hasLegs,
+    hasShield: eqVis.hasShield,
     ringColor: "#f59e0b",
     bob: pBob,
-    styleKey: state.style || "melee",
+    styleKey: eqVis.styleKey,
     scale: 1.32
   });
 
@@ -2031,13 +2224,19 @@ function drawPreviewCanvas() {
   ctx.fillStyle = "#f4e6c8";
   ctx.fillRect(0, 0, c.width, c.height);
   const app = state.appearance || defState().appearance;
+  const eqVis = getPlayerEquipmentVisuals();
   drawHumanSprite(ctx, c.width / 2, c.height / 2 + 6, {
     hairStyle: app.hairStyle,
     hairColor: app.hairColor,
     tunicColor: app.tunicColor,
     skinColor: app.skinColor,
     cloak: app.cloak,
-    styleKey: state.style || "melee",
+    armorTier: eqVis.armorTier,
+    armorStyle: eqVis.armorStyle,
+    weaponTier: eqVis.weaponTier,
+    hasLegs: eqVis.hasLegs,
+    hasShield: eqVis.hasShield,
+    styleKey: eqVis.styleKey,
     scale: 2.35
   });
 }
@@ -2520,27 +2719,33 @@ function render() {
     }
 
     else if (tab === "gear") {
+      const eqVis = getPlayerEquipmentVisuals();
       main.innerHTML = `
         <div class="p-2.5 space-y-3 max-w-md mx-auto">
           <div class="parchment-card rounded-2xl p-3.5 space-y-3">
             <div class="flex justify-between items-center">
-              <span class="font-extrabold text-sm text-amber-950">⚔️ Equipped Gear</span>
+              <span class="font-extrabold text-sm text-amber-950">⚔️ Equipped Gear (Visible on Body)</span>
               <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
+            </div>
+            <div class="flex items-center gap-3 p-2.5 rounded-xl bg-white/80 border border-amber-800/20">
+              <canvas id="preview-canvas" width="90" height="106" class="rounded-xl border-2 border-amber-700/50 shrink-0"></canvas>
+              <div class="text-xs space-y-1">
+                <div class="font-extrabold text-amber-950">${state.name} · Level ${totalLv()}</div>
+                <div class="text-[11px] font-bold text-slate-700">Armor Look: ${eqVis.armorTier ? `${eqVis.armorTier} (${eqVis.armorStyle.toUpperCase()})` : "Unarmored Tunic"}</div>
+                <div class="text-[11px] font-bold text-slate-700">Weapon Look: ${eqVis.weaponTier} (${eqVis.styleKey.toUpperCase()})</div>
+                <div class="inline-block px-2 py-0.5 rounded-full bg-amber-300/70 text-[10px] font-extrabold text-amber-950">DEF ${st.def} • Crit ${st.crit}%</div>
+              </div>
             </div>
             <div class="grid grid-cols-2 gap-2 text-center">
               ${GEAR_SLOTS.map(slot => {
                 const g = state.gearBag.find(x => x.uid === state.equipped[slot]);
                 const b = g ? ITEMS[g.baseId] : null;
-                return `<div class="p-3 rounded-xl bg-amber-950/10 border border-amber-800/30">
-                  <div class="text-xl">${b ? b.icon : "▫️"}</div>
-                  <div class="text-[11px] font-extrabold text-slate-800 mt-1 truncate">${b ? `${b.name}${g.plus ? ` +${g.plus}` : ""}` : slot}</div>
-                  ${b ? `<div class="text-[10px] font-bold text-amber-900 mt-0.5">${b.tier || "T1"} • Req Lv.${b.reqLv || 1}</div>` : ""}
+                return `<div class="p-2.5 rounded-xl bg-amber-950/10 border border-amber-800/30">
+                  <div class="text-lg">${b ? b.icon : "▫️"}</div>
+                  <div class="text-[11px] font-extrabold text-slate-800 mt-0.5 truncate">${b ? `${b.name}${g.plus ? ` +${g.plus}` : ""}` : slot}</div>
+                  ${b ? `<div class="text-[10px] font-bold text-amber-900">${b.tier || "T1"} • Req Lv.${b.reqLv || 1}</div>` : ""}
                 </div>`;
               }).join("")}
-            </div>
-            <div class="text-center text-xs font-extrabold text-slate-900">
-              ${state.name} · Level ${totalLv()}
-              <span class="ml-1 px-2 py-0.5 rounded-full bg-amber-300/70 text-[10px] text-amber-950">DEF ${st.def} • Crit ${st.crit}%</span>
             </div>
           </div>
 
@@ -2550,7 +2755,7 @@ function render() {
               <span class="text-xs font-extrabold text-slate-900">🪙 ${(state.gold || 0).toLocaleString()}</span>
             </div>
             ${state.gearBag.length === 0
-              ? `<div class="p-4 rounded-xl bg-white/65 text-xs text-slate-700">No gear in inventory yet. Farm camps or forge/craft in Skill Tab.</div>`
+              ? `<div class="p-4 rounded-xl bg-white/65 text-xs text-slate-700">No gear in inventory yet. Farm camps, buy in Market, or forge in Skill Tab.</div>`
               : state.gearBag.map(g => {
                 const b = ITEMS[g.baseId];
                 const eq = state.equipped[b.cat] === g.uid;
@@ -2558,7 +2763,7 @@ function render() {
                 return `<div class="p-3 rounded-xl bg-white/85 border border-amber-800/25 flex justify-between items-center text-xs text-slate-900">
                   <div>
                     <div class="font-extrabold text-sm ${r.color}">${b.icon} ${b.name}${g.plus ? ` +${g.plus}` : ""}</div>
-                    <div class="text-[11px] text-slate-600">${b.tier || "T1"} • Req Lv.${b.reqLv || 1} • ${b.cat}${b.styleType ? ` (${b.styleType})` : ""} • ${r.id}</div>
+                    <div class="text-[11px] text-slate-600">${b.tier || "T1"} • Req Lv.${b.reqLv || 1} • ${b.cat}${b.styleType ? ` (${b.styleType})` : b.armorStyle ? ` (${b.armorStyle})` : ""}</div>
                   </div>
                   <div class="flex gap-1.5">
                     <button onclick="state.equipped['${b.cat}']=${eq ? 'null' : `'${g.uid}'`};save();render()" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold text-[11px]">${eq ? "Unequip" : "Equip"}</button>
@@ -2569,6 +2774,7 @@ function render() {
           </div>
         </div>
       `;
+      drawPreviewCanvas();
     }
 
     else if (tab === "bag") {
@@ -2848,7 +3054,7 @@ function render() {
             <div class="space-y-2.5">
               <div class="parchment-card rounded-2xl p-3 space-y-2">
                 <div class="font-extrabold text-xs text-amber-950">⚖️ Player Marketplace • 🪙 ${(state.gold || 0).toLocaleString()}g</div>
-                <div class="text-[10px] text-slate-700 font-semibold">No potions—cook fish or buy food, gear, ammo, runes, and resources.</div>
+                <div class="text-[10px] text-slate-700 font-semibold">Equip T1–T3 armor & weapons to change your character's visible body gear.</div>
                 <div class="space-y-1.5">
                   ${MARKET_LISTINGS.map(mk => {
                     const it = ITEMS[mk.itemId];
@@ -2884,7 +3090,7 @@ function render() {
                 <canvas id="preview-canvas" width="96" height="112" class="rounded-xl border-2 border-amber-700/50 shrink-0"></canvas>
                 <div class="space-y-1.5 flex-1 min-w-0">
                   <div class="font-extrabold text-amber-950 truncate">${state.name} &lt;${state.guild}&gt;</div>
-                  <div class="text-[10px] text-slate-600">Updates your human character on Map 1 immediately.</div>
+                  <div class="text-[10px] text-slate-600">Shows equipped T1–T5 armor & weapons on your body live.</div>
                   <button onclick="updateAppearance('cloak', !app.cloak)" class="px-2.5 py-1 rounded-lg font-bold text-[11px] ${app.cloak ? 'bg-rose-800 text-white' : 'bg-slate-200 text-slate-800'}">
                     Cape / Cloak: ${app.cloak ? "ON" : "OFF"}
                   </button>
@@ -2906,7 +3112,7 @@ function render() {
               </div>
 
               <div class="space-y-1">
-                <div class="text-[10px] font-extrabold text-amber-950">Tunic Color</div>
+                <div class="text-[10px] font-extrabold text-amber-950">Base Tunic Color (When Unarmored)</div>
                 <div class="flex gap-1.5 items-center">
                   ${TUNIC_COLORS.map(tc => `<button onclick="updateAppearance('tunicColor','${tc.id}')" title="${tc.label}" style="background:${tc.id}" class="w-6 h-6 rounded-full border-2 ${app.tunicColor===tc.id?'border-amber-500 scale-110':'border-slate-700/50'}"></button>`).join("")}
                 </div>
