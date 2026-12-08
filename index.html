@@ -261,17 +261,17 @@ const NODE_RADIUS = CIRCLE_RADIUS + 26;
 
 const WORLDS = [
   { id: "map1", name: "Ashen Frontier (Map 1)", tierRange: "Tiers 1–3", reqTotalLv: 1, townSpawn: { x: 1060, y: 920, label: "Ashen Town" }, ground: "#5c9646", patch: "#74ad58", path: "#b69666", border: "#448233", bossAlert: "👑 [Cindrath the Ashen] prowls deep Tier 3!" },
-  { id: "map2", name: "Obsidian Caldera (Map 2)", tierRange: "Tiers 4–5", reqTotalLv: 35, townSpawn: { x: 1060, y: 920, label: "Caldera Outpost" }, ground: "#2b1612", patch: "#3c1e18", path: "#78350f", border: "#ef4444", bossAlert: "👑 [Magma Warden] guards the Caldera!" },
+  { id: "map2", name: "Obsidian Caldera (Map 2)", tierRange: "Tiers 4–5", reqTotalLv: 35, townSpawn: { x: 1060, y: 920, label: "Caldera Outpost" }, ground: "#2d1610", patch: "#421e14", path: "#9a3412", border: "#ef4444", bossAlert: "👑 [Magma Warden] guards the Caldera!" },
   { id: "map3", name: "Frostbound Reach (Map 3)", tierRange: "Tiers 6+", reqTotalLv: 75, townSpawn: { x: 1060, y: 920, label: "Rime Refuge" }, ground: "#1c2d40", patch: "#273e57", path: "#64748b", border: "#38bdf8", bossAlert: "👑 [Glacier Sovereign] rules the Reach!" }
 ];
 
 const MAP_NODES = [
-  { id: "town", worldId: "map1", isTown: true, name: "Ashen Town", lv: "Safe", x: 50, y: 52, tier: 0, hp: 1, maxHit: 0, xp: 0, gold: [0, 0], mobName: "Town Guard", mobLv: 100, mobIcon: "🛡️", sideMob: "Villager", sideLv: 1, sideIcon: "🧑‍🌾", drops: [] },
-  { id: "t1_camp", worldId: "map1", name: "T1 Meadow Camp", lv: "Tier 1", x: 26, y: 36, tier: 1, hp: 32, maxHit: 4, xp: 45, gold: [12, 26], mobName: "Blorch", mobLv: 12, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 10, sideIcon: "🔥", drops: [{ item: "food_t1", c: 3 }, { item: "bar_t1", c: 5 }, { item: "body_t1", c: 12 }, { item: "legs_t1", c: 14 }, { item: "wep_t1", c: 18 }, { item: "rare_pet", c: 450 }] },
-  { id: "mine_quarry", worldId: "map1", name: "Mining Quarry", lv: "Ores T1–T2", x: 24, y: 78, tier: 1, hp: 38, maxHit: 5, xp: 52, gold: [14, 30], mobName: "Stone Imp", mobLv: 15, mobIcon: "🪨", sideMob: "Fizzik", sideLv: 12, sideIcon: "🔥", drops: [{ item: "ore_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
-  { id: "tree_grove", worldId: "map1", name: "Timber Grove", lv: "Trees T1–T2", x: 83, y: 18, tier: 1, hp: 38, maxHit: 5, xp: 52, gold: [14, 30], mobName: "Stone Imp", mobLv: 15, mobIcon: "🪨", sideMob: "Fizzik", sideLv: 12, sideIcon: "🔥", drops: [{ item: "log_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
-  { id: "t2_camp", worldId: "map1", name: "T2 Highland Ridge", lv: "Tier 2", x: 60, y: 42, tier: 2, hp: 82, maxHit: 10, xp: 105, gold: [35, 75], mobName: "Mutant Blorch", mobLv: 45, mobIcon: "🧡", sideMob: "Fizzik", sideLv: 38, sideIcon: "🔥", drops: [{ item: "bar_t2", c: 4 }, { item: "food_t2", c: 3 }, { item: "body_t2", c: 18 }, { item: "wep_t2", c: 22 }] },
-  { id: "t3_camp", worldId: "map1", name: "T3 Deep Outpost", lv: "Tier 3", x: 50, y: 15, tier: 3, hp: 185, maxHit: 20, xp: 220, gold: [85, 180], mobName: "Elder Blorch", mobLv: 111, mobIcon: "🧡", sideMob: "Mutant Fizzik", sideLv: 103, sideIcon: "🔥", drops: [{ item: "bar_t3", c: 4 }, { item: "food_t3", c: 3 }, { item: "body_t3", c: 24 }, { item: "rare_blade", c: 65 }] }
+  { id: "town", worldId: "map1", isTown: true, name: "Ashen Town", lv: "Safe", x: 50, y: 52, tier: 0, hp: 1, maxHit: 0, xp: 0, gold: [0, 0], mobName: "Town Guard", mobLv: 100, mobKind: "guard", sideMob: "Villager", sideLv: 1, sideKind: "guard", drops: [] },
+  { id: "t1_camp", worldId: "map1", name: "T1 Meadow Camp", lv: "Tier 1", x: 26, y: 36, tier: 1, hp: 32, maxHit: 4, xp: 45, gold: [12, 26], mobName: "Blorch", mobLv: 12, mobKind: "blorch", sideMob: "Fizzik", sideLv: 10, sideKind: "fizzik", drops: [{ item: "food_t1", c: 3 }, { item: "bar_t1", c: 5 }, { item: "body_t1", c: 12 }, { item: "legs_t1", c: 14 }, { item: "wep_t1", c: 18 }, { item: "rare_pet", c: 450 }] },
+  { id: "mine_quarry", worldId: "map1", name: "Mining Quarry", lv: "Ores T1–T2", x: 24, y: 78, tier: 1, hp: 38, maxHit: 5, xp: 52, gold: [14, 30], mobName: "Stone Imp", mobLv: 15, mobKind: "imp", sideMob: "Fizzik", sideLv: 12, sideKind: "fizzik", drops: [{ item: "ore_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
+  { id: "tree_grove", worldId: "map1", name: "Timber Grove", lv: "Trees T1–T2", x: 83, y: 18, tier: 1, hp: 38, maxHit: 5, xp: 52, gold: [14, 30], mobName: "Stone Imp", mobLv: 15, mobKind: "imp", sideMob: "Fizzik", sideLv: 12, sideKind: "fizzik", drops: [{ item: "log_t1", c: 2 }, { item: "food_t1b", c: 4 }] },
+  { id: "t2_camp", worldId: "map1", name: "T2 Highland Ridge", lv: "Tier 2", x: 60, y: 42, tier: 2, hp: 82, maxHit: 10, xp: 105, gold: [35, 75], mobName: "Mutant Blorch", mobLv: 45, mobKind: "blorch", sideMob: "Fizzik", sideLv: 38, sideKind: "fizzik", drops: [{ item: "bar_t2", c: 4 }, { item: "food_t2", c: 3 }, { item: "body_t2", c: 18 }, { item: "wep_t2", c: 22 }] },
+  { id: "t3_camp", worldId: "map1", name: "T3 Deep Outpost", lv: "Tier 3", x: 50, y: 15, tier: 3, hp: 185, maxHit: 20, xp: 220, gold: [85, 180], mobName: "Elder Blorch", mobLv: 111, mobKind: "blorch", sideMob: "Mutant Fizzik", sideLv: 103, sideKind: "fizzik", drops: [{ item: "bar_t3", c: 4 }, { item: "food_t3", c: 3 }, { item: "body_t3", c: 24 }, { item: "rare_blade", c: 65 }] }
 ];
 
 const PROFESSIONS = {
@@ -552,6 +552,7 @@ let playerHp = 100;
 let pulseTimer = 0;
 let oreFloats = [];
 let dmgFloats = [];
+let attackBeams = [];
 let pendingRecap = null;
 let targetMenu = null;
 let groundPatternCache = {};
@@ -588,6 +589,7 @@ function makeStationaryMobs() {
     list.push({
       id: "mob_" + idx,
       x, y, main,
+      kind: main ? (camp.mobKind || "blorch") : (camp.sideKind || "fizzik"),
       hp: initHp,
       maxHp,
       hpRatio: initHp / Math.max(1, maxHp),
@@ -608,34 +610,53 @@ function seededRand(seed) {
 function getRealisticGroundPattern(ctx, world) {
   if (groundPatternCache[world.id]) return groundPatternCache[world.id];
   const tile = document.createElement("canvas");
-  tile.width = 260;
-  tile.height = 260;
+  tile.width = 280;
+  tile.height = 280;
   const g = tile.getContext("2d");
 
   const isMap1 = world.id === "map1";
+  const isVolcanic = world.id === "map2";
   g.fillStyle = world.ground;
-  g.fillRect(0, 0, 260, 260);
+  g.fillRect(0, 0, 280, 280);
 
-  for (let i = 0; i < 20; i++) {
-    const rx = seededRand(i * 11 + 1) * 260;
-    const ry = seededRand(i * 17 + 2) * 260;
-    const rad = 16 + seededRand(i * 23 + 3) * 26;
+  for (let i = 0; i < 24; i++) {
+    const rx = seededRand(i * 11 + 1) * 280;
+    const ry = seededRand(i * 17 + 2) * 280;
+    const rad = 18 + seededRand(i * 23 + 3) * 28;
     g.beginPath();
     g.ellipse(rx, ry, rad, rad * 0.66, seededRand(i) * Math.PI, 0, Math.PI * 2);
     g.fillStyle = isMap1
       ? (i % 2 === 0 ? "rgba(132, 184, 94, 0.25)" : "rgba(63, 108, 48, 0.22)")
-      : "rgba(255, 255, 255, 0.04)";
+      : isVolcanic
+        ? (i % 2 === 0 ? "rgba(124, 45, 18, 0.22)" : "rgba(15, 23, 42, 0.28)")
+        : "rgba(255, 255, 255, 0.05)";
     g.fill();
   }
 
-  for (let i = 0; i < 105; i++) {
-    const gx = seededRand(i * 31 + 5) * 260;
-    const gy = seededRand(i * 37 + 7) * 260;
+  if (isVolcanic) {
+    for (let i = 0; i < 6; i++) {
+      const sx = seededRand(i * 71 + 4) * 280;
+      const sy = seededRand(i * 73 + 8) * 280;
+      g.strokeStyle = "rgba(251, 146, 60, 0.24)";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(sx, sy);
+      g.lineTo(sx + 24, sy + 11);
+      g.lineTo(sx + 48, sy + 4);
+      g.stroke();
+    }
+  }
+
+  for (let i = 0; i < 110; i++) {
+    const gx = seededRand(i * 31 + 5) * 280;
+    const gy = seededRand(i * 37 + 7) * 280;
     const lean = (seededRand(i * 41) - 0.5) * 6;
     const h = 5 + seededRand(i * 43) * 4.5;
     g.strokeStyle = isMap1
       ? (i % 3 === 0 ? "rgba(162, 212, 118, 0.6)" : "rgba(46, 84, 35, 0.48)")
-      : "rgba(226, 232, 240, 0.14)";
+      : isVolcanic
+        ? "rgba(249, 115, 22, 0.14)"
+        : "rgba(226, 232, 240, 0.16)";
     g.lineWidth = 1.2;
     g.beginPath();
     g.moveTo(gx, gy);
@@ -645,12 +666,12 @@ function getRealisticGroundPattern(ctx, world) {
     g.stroke();
   }
 
-  for (let i = 0; i < 28; i++) {
-    const px0 = seededRand(i * 53 + 9) * 260;
-    const py0 = seededRand(i * 59 + 11) * 260;
+  for (let i = 0; i < 32; i++) {
+    const px0 = seededRand(i * 53 + 9) * 280;
+    const py0 = seededRand(i * 59 + 11) * 280;
     g.beginPath();
-    g.ellipse(px0, py0, 2 + seededRand(i) * 1.6, 1.2 + seededRand(i + 2) * 1, 0.2, 0, Math.PI * 2);
-    g.fillStyle = isMap1 ? "rgba(104, 88, 66, 0.38)" : "rgba(148, 163, 184, 0.2)";
+    g.ellipse(px0, py0, 2.2 + seededRand(i) * 1.6, 1.3 + seededRand(i + 2) * 1, 0.2, 0, Math.PI * 2);
+    g.fillStyle = isMap1 ? "rgba(104, 88, 66, 0.38)" : "rgba(148, 163, 184, 0.22)";
     g.fill();
   }
 
@@ -1299,7 +1320,11 @@ function resolveMobKillDrops(mobObj, camp) {
   return playerDrops;
 }
 
-function recordMobHit(mobObj, camp, actor, isPlayer, lv, dmg) {
+function addAttackBeam(x1, y1, x2, y2, color = "#e879f9") {
+  attackBeams.push({ x1, y1, x2, y2, color, life: 10 });
+}
+
+function recordMobHit(mobObj, camp, actor, isPlayer, lv, dmg, styleKey = "melee") {
   if (!mobObj) return;
   const actualDmg = Math.max(1, Math.round(dmg));
   mobObj.hp = Math.max(0, (mobObj.hp ?? mobObj.maxHp ?? camp.hp) - actualDmg);
@@ -1310,6 +1335,10 @@ function recordMobHit(mobObj, camp, actor, isPlayer, lv, dmg) {
   }
   mobObj.contributors[actor.id].dmg += actualDmg;
   mobObj.contributors[actor.id].lv = lv || mobObj.contributors[actor.id].lv;
+
+  if (isPlayer && (styleKey === "mage" || styleKey === "range")) {
+    addAttackBeam(px, py - 4, mobObj.x, mobObj.y, styleKey === "mage" ? "#e879f9" : "#38bdf8");
+  }
 
   addDmgFloat(
     mobObj.x + ((Math.random() - 0.5) * 14),
@@ -1383,7 +1412,7 @@ function advanceBots(elapsedMs = 100) {
           const bOffLv = lvFromXp(b.skills[k] || 0, MAX_COMBAT_LV);
           const botHit = Math.max(1, Math.round(2 + bOffLv * 0.45 + Math.random() * 4));
           const botLv = getCombatLevelForSkills(b.skills, b.role.style);
-          recordMobHit(nearbyMob, camp, b, false, botLv, botHit);
+          recordMobHit(nearbyMob, camp, b, false, botLv, botHit, b.role.style);
         }
       } else {
         const sk = b.role.skill;
@@ -1577,7 +1606,155 @@ function addDmgFloat(wx, wy, txt, color = "#fef08a") {
   dmgFloats.push({ x: wx, y: wy, txt, color, life: 28 });
 }
 
-// High-detail shaded realistic 2D human character with directional light, gradients, and visible T1-T5 gear
+function drawSculptedHair(ctx, hairStyle, hairColor, isFront) {
+  const hiCol = shadeHex(hairColor, 38);
+  const loCol = shadeHex(hairColor, -36);
+  ctx.strokeStyle = "rgba(18, 13, 10, 0.85)";
+  ctx.lineWidth = 1.05;
+
+  if (!isFront) {
+    const backGrad = ctx.createLinearGradient(0, -17, 0, 2);
+    backGrad.addColorStop(0, hiCol);
+    backGrad.addColorStop(0.55, hairColor);
+    backGrad.addColorStop(1, loCol);
+    ctx.fillStyle = backGrad;
+
+    if (hairStyle === "long") {
+      ctx.beginPath();
+      ctx.moveTo(-6.2, -10.2);
+      ctx.quadraticCurveTo(-7.2, -1, -5.4, 3.2);
+      ctx.lineTo(-3.4, 1.2);
+      ctx.lineTo(-3.6, -9.5);
+      ctx.lineTo(3.6, -9.5);
+      ctx.lineTo(3.4, 1.2);
+      ctx.lineTo(5.4, 3.2);
+      ctx.quadraticCurveTo(7.2, -1, 6.2, -10.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (hairStyle === "spiky") {
+      ctx.beginPath();
+      ctx.moveTo(-6.6, -9.5);
+      ctx.lineTo(-8.4, -15.6);
+      ctx.lineTo(-3.5, -13.4);
+      ctx.lineTo(-1.2, -18.5);
+      ctx.lineTo(1.6, -14.2);
+      ctx.lineTo(4.6, -17.6);
+      ctx.lineTo(6.2, -13.0);
+      ctx.lineTo(8.5, -14.8);
+      ctx.lineTo(6.6, -9.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (hairStyle === "messy") {
+      ctx.beginPath();
+      ctx.moveTo(-6.5, -9.8);
+      ctx.lineTo(-7.6, -13.6);
+      ctx.lineTo(-3.6, -14.8);
+      ctx.lineTo(-0.4, -16.4);
+      ctx.lineTo(3.4, -15.2);
+      ctx.lineTo(7.2, -13.2);
+      ctx.lineTo(6.5, -9.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (hairStyle === "short") {
+      ctx.beginPath();
+      ctx.arc(0, -10.4, 6.3, Math.PI * 0.92, Math.PI * 2.08);
+      ctx.lineTo(6.1, -7.2);
+      ctx.lineTo(-6.1, -7.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, -10.6, 5.9, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    return;
+  }
+
+  // Front sculpted fringe / crown strands over forehead
+  const frontGrad = ctx.createLinearGradient(-5.5, -15, 4.5, -7.5);
+  frontGrad.addColorStop(0, hiCol);
+  frontGrad.addColorStop(0.55, hairColor);
+  frontGrad.addColorStop(1, loCol);
+  ctx.fillStyle = frontGrad;
+
+  if (hairStyle === "messy") {
+    ctx.beginPath();
+    ctx.moveTo(-5.8, -11.5);
+    ctx.quadraticCurveTo(-2.5, -15.2, 2.2, -14.5);
+    ctx.lineTo(5.8, -10.8);
+    ctx.lineTo(3.8, -8.3);
+    ctx.lineTo(1.8, -10.6);
+    ctx.lineTo(-0.3, -7.8);
+    ctx.lineTo(-2.4, -10.4);
+    ctx.lineTo(-4.8, -8.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (hairStyle === "long") {
+    ctx.beginPath();
+    ctx.moveTo(-5.8, -11.5);
+    ctx.quadraticCurveTo(0, -15.2, 5.8, -11.5);
+    ctx.lineTo(5.6, -7.6);
+    ctx.lineTo(3.4, -9.8);
+    ctx.lineTo(0.4, -8.2);
+    ctx.lineTo(-3.2, -9.8);
+    ctx.lineTo(-5.6, -7.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (hairStyle === "spiky") {
+    ctx.beginPath();
+    ctx.moveTo(-5.6, -11.2);
+    ctx.lineTo(-3.5, -14.4);
+    ctx.lineTo(-1.2, -11.4);
+    ctx.lineTo(0.6, -15.0);
+    ctx.lineTo(2.6, -11.5);
+    ctx.lineTo(5.4, -13.6);
+    ctx.lineTo(5.7, -9.6);
+    ctx.lineTo(2.0, -10.6);
+    ctx.lineTo(-1.8, -10.3);
+    ctx.lineTo(-5.7, -9.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (hairStyle === "short") {
+    ctx.beginPath();
+    ctx.moveTo(-5.7, -11.4);
+    ctx.quadraticCurveTo(0, -14.8, 5.7, -11.4);
+    ctx.lineTo(5.3, -9.3);
+    ctx.lineTo(1.2, -10.5);
+    ctx.lineTo(-2.5, -9.4);
+    ctx.lineTo(-5.3, -9.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-5.4, -11.4);
+    ctx.quadraticCurveTo(0, -14.0, 5.4, -11.4);
+    ctx.lineTo(5.2, -10.1);
+    ctx.quadraticCurveTo(0, -12.0, -5.2, -10.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Soft glossy strand sheen
+  ctx.strokeStyle = "rgba(255, 250, 235, 0.28)";
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(-3.6, -12.4);
+  ctx.quadraticCurveTo(-0.5, -14.0, 2.5, -12.2);
+  ctx.stroke();
+}
+
+// High-detail 2.5D shaded 2D human character with directional light, gradients, and visible T1-T5 gear
 function drawHumanSprite(ctx, x, y, opts = {}) {
   const {
     hairStyle = "messy",
@@ -1652,7 +1829,6 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.strokeStyle = "rgba(24, 12, 12, 0.78)";
     ctx.stroke();
 
-    // Cloth fold crease lines
     ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
     ctx.lineWidth = 0.9;
     ctx.beginPath();
@@ -1712,7 +1888,6 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.strokeStyle = "rgba(22, 18, 15, 0.85)";
   ctx.stroke();
 
-  // Subtle fabric/metallic specular highlight along left chest
   ctx.strokeStyle = "rgba(255, 250, 235, 0.24)";
   ctx.lineWidth = 1.1;
   ctx.beginPath();
@@ -1797,7 +1972,6 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.arc(7.5, 5.2, 2.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Offhand Kiteshield
   if (hasShield) {
     const sPal = armorPal || TIER_PALETTES.melee.T1;
     const sGrad = ctx.createLinearGradient(-12.2, -3.5, -7.2, 6.8);
@@ -1863,6 +2037,9 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.fill();
   }
 
+  // Back hair layer before head
+  drawSculptedHair(ctx, hairStyle, hairColor, false);
+
   // Realistic shaded head with 3D spherical lighting
   const headGrad = ctx.createRadialGradient(-2.2, -12.2, 1.0, 0, -9.2, 6.4);
   headGrad.addColorStop(0, shadeHex(skinColor, 26));
@@ -1877,68 +2054,147 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.strokeStyle = "rgba(24, 18, 14, 0.82)";
   ctx.stroke();
 
-  // Subtle realistic eyes & brow shading
-  ctx.fillStyle = "rgba(24, 18, 14, 0.85)";
+  // Subtle realistic eyes & catchlights
+  ctx.fillStyle = "rgba(24, 18, 14, 0.88)";
   ctx.beginPath();
-  ctx.arc(-2.0, -8.5, 0.85, 0, Math.PI * 2);
-  ctx.arc(2.0, -8.5, 0.85, 0, Math.PI * 2);
+  ctx.arc(-2.0, -8.5, 0.9, 0, Math.PI * 2);
+  ctx.arc(2.0, -8.5, 0.9, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
   ctx.beginPath();
-  ctx.arc(-2.25, -8.75, 0.35, 0, Math.PI * 2);
-  ctx.arc(1.75, -8.75, 0.35, 0, Math.PI * 2);
+  ctx.arc(-2.25, -8.75, 0.36, 0, Math.PI * 2);
+  ctx.arc(1.75, -8.75, 0.36, 0, Math.PI * 2);
   ctx.fill();
 
-  // Shaded hair with highlight sheen
-  const hairGrad = ctx.createLinearGradient(-6, -17, 6, -7);
-  hairGrad.addColorStop(0, shadeHex(hairColor, 34));
-  hairGrad.addColorStop(0.55, hairColor);
-  hairGrad.addColorStop(1, shadeHex(hairColor, -34));
+  // Front sculpted hair layer
+  drawSculptedHair(ctx, hairStyle, hairColor, true);
 
-  ctx.fillStyle = hairGrad;
-  ctx.strokeStyle = "rgba(18, 14, 12, 0.82)";
-  ctx.lineWidth = 1.05;
-  if (hairStyle === "long") {
+  ctx.restore();
+}
+
+// 2.5D illustrated mob sprites (Blorch magma/slime blob, Fizzik ember imp, Stone Imp, Guard)
+function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
+  ctx.save();
+  ctx.translate(x, y + bob);
+  const s = isMain ? 1.18 : 0.94;
+  ctx.scale(s, s);
+
+  if (kind === "blorch") {
+    const bodyGrad = ctx.createRadialGradient(-4, -9, 2, 0, -2, 17);
+    bodyGrad.addColorStop(0, "#fdba74");
+    bodyGrad.addColorStop(0.45, "#f97316");
+    bodyGrad.addColorStop(0.85, "#c2410c");
+    bodyGrad.addColorStop(1, "#7c2d12");
+
     ctx.beginPath();
-    ctx.arc(0, -10.5, 6.2, Math.PI * 0.9, Math.PI * 2.1);
-    ctx.lineTo(6.2, 1.5);
-    ctx.lineTo(3.8, 1.5);
-    ctx.lineTo(3.8, -7.8);
-    ctx.lineTo(-3.8, -7.8);
-    ctx.lineTo(-3.8, 1.5);
-    ctx.lineTo(-6.2, 1.5);
+    ctx.moveTo(-14, 7);
+    ctx.bezierCurveTo(-16, -6, -8, -15, 0, -15);
+    ctx.bezierCurveTo(8, -15, 16, -6, 14, 7);
+    ctx.quadraticCurveTo(0, 11, -14, 7);
     ctx.closePath();
+    ctx.fillStyle = bodyGrad;
     ctx.fill();
-  } else if (hairStyle === "spiky") {
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#431407";
+    ctx.stroke();
+
+    // Dark charred magma crust spots
+    ctx.fillStyle = "#292524";
     ctx.beginPath();
-    ctx.moveTo(-6.0, -9.5);
-    ctx.lineTo(-7.6, -15);
-    ctx.lineTo(-2.8, -13);
-    ctx.lineTo(0, -17.8);
-    ctx.lineTo(2.8, -13);
-    ctx.lineTo(7.6, -15);
-    ctx.lineTo(6.0, -9.5);
-    ctx.closePath();
+    ctx.ellipse(-9, 1, 3.6, 2.2, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(9.5, 2, 3.2, 2.0, 0.25, 0, Math.PI * 2);
     ctx.fill();
-  } else if (hairStyle === "cropped") {
+
+    // Glossy 2.5D highlight
+    ctx.fillStyle = "rgba(255, 251, 235, 0.45)";
     ctx.beginPath();
-    ctx.arc(0, -10.8, 5.8, Math.PI * 1.02, Math.PI * 1.98);
-    ctx.closePath();
+    ctx.ellipse(-5.5, -9.5, 4.2, 2.1, -0.35, 0, Math.PI * 2);
     ctx.fill();
-  } else if (hairStyle === "messy") {
+
+    // Fierce eyes & brow
+    ctx.strokeStyle = "#290d04";
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, -11.0, 6.1, Math.PI * 0.92, Math.PI * 2.08);
-    ctx.lineTo(5.3, -8.2);
-    ctx.lineTo(1.8, -9.8);
-    ctx.lineTo(-1.2, -7.8);
-    ctx.lineTo(-4.8, -9.5);
+    ctx.moveTo(-7, -5);
+    ctx.lineTo(-2.5, -2.5);
+    ctx.moveTo(7, -5);
+    ctx.lineTo(2.5, -2.5);
+    ctx.stroke();
+
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath();
+    ctx.arc(-4.8, -1.5, 1.8, 0, Math.PI * 2);
+    ctx.arc(4.8, -1.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1c1917";
+    ctx.beginPath();
+    ctx.arc(-4.8, -1.5, 0.8, 0, Math.PI * 2);
+    ctx.arc(4.8, -1.5, 0.8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "fizzik") {
+    // Flame crest
+    const flameGrad = ctx.createLinearGradient(0, -19, 0, -6);
+    flameGrad.addColorStop(0, "#fef08a");
+    flameGrad.addColorStop(0.55, "#f97316");
+    flameGrad.addColorStop(1, "#dc2626");
+    ctx.beginPath();
+    ctx.moveTo(-5, -8);
+    ctx.lineTo(-3, -16);
+    ctx.lineTo(0, -12);
+    ctx.lineTo(2, -18);
+    ctx.lineTo(5, -8);
     ctx.closePath();
+    ctx.fillStyle = flameGrad;
+    ctx.fill();
+
+    // Shaded imp body
+    const impGrad = ctx.createRadialGradient(-3, -6, 1, 0, 0, 12);
+    impGrad.addColorStop(0, "#fdba74");
+    impGrad.addColorStop(0.6, "#ea580c");
+    impGrad.addColorStop(1, "#7c2d12");
+    ctx.beginPath();
+    ctx.arc(0, -1, 10.5, 0, Math.PI * 2);
+    ctx.fillStyle = impGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "#431407";
+    ctx.stroke();
+
+    // Eyes
+    ctx.fillStyle = "#fef9c3";
+    ctx.beginPath();
+    ctx.arc(-3.6, -2, 2.0, 0, Math.PI * 2);
+    ctx.arc(3.6, -2, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1c1917";
+    ctx.beginPath();
+    ctx.arc(-3.6, -2, 0.9, 0, Math.PI * 2);
+    ctx.arc(3.6, -2, 0.9, 0, Math.PI * 2);
     ctx.fill();
   } else {
+    // Stone Imp / Guard rock golem
+    const rockGrad = ctx.createLinearGradient(-11, -14, 11, 8);
+    rockGrad.addColorStop(0, "#cbd5e1");
+    rockGrad.addColorStop(0.55, "#64748b");
+    rockGrad.addColorStop(1, "#334155");
     ctx.beginPath();
-    ctx.arc(0, -11.0, 6.0, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.moveTo(-11, 7);
+    ctx.lineTo(-9, -9);
+    ctx.lineTo(0, -14);
+    ctx.lineTo(9, -9);
+    ctx.lineTo(11, 7);
     ctx.closePath();
+    ctx.fillStyle = rockGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "#0f172a";
+    ctx.stroke();
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(-3.5, -3, 1.7, 0, Math.PI * 2);
+    ctx.arc(3.5, -3, 1.7, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -2250,35 +2506,51 @@ function drawArena() {
     const ratio = Math.max(0, Math.min(1, (m.hp ?? m.maxHp ?? camp.hp) / Math.max(1, m.maxHp || camp.hp)));
 
     ctx.beginPath();
-    ctx.ellipse(m.x, m.y + 10, 16, 8, 0, 0, Math.PI * 2);
-    ctx.fillStyle = isDarkWorld ? "rgba(0,0,0,0.4)" : "rgba(20,45,20,0.25)";
+    ctx.ellipse(m.x, m.y + 11, 16, 7.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = isDarkWorld ? "rgba(0,0,0,0.45)" : "rgba(20,45,20,0.28)";
     ctx.fill();
 
     if (isLocked || inCircle) {
       ctx.beginPath();
-      ctx.arc(m.x, m.y, 21, 0, Math.PI * 2);
+      ctx.arc(m.x, m.y, 22, 0, Math.PI * 2);
       ctx.strokeStyle = isLocked ? "#ea580c" : (isDarkWorld ? "rgba(250, 204, 21, 0.35)" : "rgba(180, 83, 9, 0.45)");
       ctx.lineWidth = isLocked ? 1.8 : 1.2;
       ctx.stroke();
     }
 
-    ctx.font = m.main ? "25px sans-serif" : "19px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(m.main ? camp.mobIcon : camp.sideIcon, m.x, m.y);
+    const mobBob = Math.sin(pulseTimer * 1.8 + idx) * 1.2;
+    drawMobSprite(ctx, m.x, m.y, m.kind || (m.main ? camp.mobKind : camp.sideKind) || "blorch", m.main, mobBob);
 
     ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center";
     ctx.fillStyle = isDarkWorld ? "#f8fafc" : "#0f172a";
-    ctx.fillText(`${m.main ? camp.mobLv : camp.sideLv} ${m.main ? camp.mobName : camp.sideMob}`, m.x, m.y - 20);
+    ctx.fillText(`${m.main ? camp.mobLv : camp.sideLv} ${m.main ? camp.mobName : camp.sideMob}`, m.x, m.y - 22);
 
     const bw = m.main ? 44 : 34;
     ctx.fillStyle = "#0f172a";
-    ctx.fillRect(m.x - bw / 2, m.y + 8, bw, 5);
+    ctx.fillRect(m.x - bw / 2, m.y + 9, bw, 5);
     ctx.fillStyle = "#ef4444";
-    ctx.fillRect(m.x - bw / 2 + 1, m.y + 9, (bw - 2) * ratio, 3);
+    ctx.fillRect(m.x - bw / 2 + 1, m.y + 10, (bw - 2) * ratio, 3);
     ctx.font = "bold 8px sans-serif";
     ctx.fillStyle = isDarkWorld ? "#fde047" : "#78350f";
-    ctx.fillText(`x${m.bars}`, m.x + bw / 2 + 8, m.y + 13);
+    ctx.fillText(`x${m.bars}`, m.x + bw / 2 + 8, m.y + 14);
   });
+
+  // Combat magic/ranged beams
+  for (let i = attackBeams.length - 1; i >= 0; i--) {
+    const b = attackBeams[i];
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, b.life / 10);
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(b.x1, b.y1);
+    ctx.lineTo(b.x2, b.y2);
+    ctx.stroke();
+    ctx.restore();
+    b.life--;
+    if (b.life <= 0) attackBeams.splice(i, 1);
+  }
 
   const pBob = walkGoal ? Math.sin(pulseTimer * 2.5) * 1.5 : Math.cos(pulseTimer * 1.2) * 1.2;
   const app = state.appearance || defState().appearance;
@@ -2429,7 +2701,7 @@ function stepTick() {
 
       targets.forEach(tMob => {
         const hit = Math.max(1, Math.round(baseHit * (isCrit ? 1.15 : 1)));
-        const died = recordMobHit(tMob, camp, playerActor, true, playerLv, hit);
+        const died = recordMobHit(tMob, camp, playerActor, true, playerLv, hit, state.style);
         if (died) killedCount++;
       });
 
