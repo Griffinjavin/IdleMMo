@@ -173,7 +173,7 @@ const CIRCLE_RADIUS = 104;
 const NODE_RADIUS = CIRCLE_RADIUS + 26;
 
 const WORLDS = [
-  { id: "map1", name: "Ashen Frontier (Map 1)", tierRange: "Tiers 1–3", reqTotalLv: 1, townSpawn: { x: 1060, y: 920, label: "Ashen Town" }, ground: "#5fa849", patch: "#74bd5b", path: "#c5a874", border: "#448233", bossAlert: "👑 [Cindrath the Ashen] prowls deep Tier 3!" },
+  { id: "map1", name: "Ashen Frontier (Map 1)", tierRange: "Tiers 1–3", reqTotalLv: 1, townSpawn: { x: 1060, y: 920, label: "Ashen Town" }, ground: "#5c9646", patch: "#74ad58", path: "#b69666", border: "#448233", bossAlert: "👑 [Cindrath the Ashen] prowls deep Tier 3!" },
   { id: "map2", name: "Obsidian Caldera (Map 2)", tierRange: "Tiers 4–5", reqTotalLv: 35, townSpawn: { x: 1060, y: 920, label: "Caldera Outpost" }, ground: "#2b1612", patch: "#3c1e18", path: "#78350f", border: "#ef4444", bossAlert: "👑 [Magma Warden] guards the Caldera!" },
   { id: "map3", name: "Frostbound Reach (Map 3)", tierRange: "Tiers 6+", reqTotalLv: 75, townSpawn: { x: 1060, y: 920, label: "Rime Refuge" }, ground: "#1c2d40", patch: "#273e57", path: "#64748b", border: "#38bdf8", bossAlert: "👑 [Glacier Sovereign] rules the Reach!" }
 ];
@@ -310,6 +310,9 @@ const defState = () => ({
   questsDone: [],
   slayerTask: null,
   slayerPts: 0,
+  party: [],
+  friends: [],
+  whisperTarget: null,
   chat: [
     { ch: "World", who: "<OLD> SilentMayhem · Lv 115", msg: "wts t1 wave t2 ember and t2 wilds 2.5k for all." },
     { ch: "World", who: "Warrior · Lv 29", msg: "anyone cooking fish or crafting arrows?" }
@@ -336,6 +339,8 @@ function createInitialBots() {
     { kind: "skill", skill: "fishing", label: "Fishing", icon: "🎣", homeX: 980, homeY: 880 },
     { kind: "skill", skill: "crafting", label: "Crafting", icon: "🪡", homeX: 1090, homeY: 940 }
   ];
+  const hairColors = ["#3b2314", "#6b3e26", "#1e1b18", "#92400e", "#d97706", "#475569"];
+  const tunicColors = ["#334155", "#1e3a5f", "#3f4e2a", "#5c2b29", "#4c3b6e", "#6e5632"];
   return names.map((name, i) => {
     const role = roles[i % roles.length];
     const baseXp = 180 + ((i * 97) % 1400);
@@ -361,12 +366,14 @@ function createInitialBots() {
       id: "bot_" + (i + 1),
       name,
       role,
+      hairColor: hairColors[i % hairColors.length],
+      tunicColor: tunicColors[i % tunicColors.length],
       x,
       y,
       goalX: x,
       goalY: y,
       isMoving: false,
-      taskMs: 8000 + ((i * 1700) % 7000),
+      taskMs: 9000 + ((i * 1700) % 7000),
       moveAngle: angle,
       gold: 120 + i * 28,
       kills: i * 3,
@@ -408,6 +415,9 @@ function safeLoad() {
       equipped: { ...base.equipped, ...(p.equipped && typeof p.equipped === "object" ? p.equipped : {}) },
       colLog: p.colLog && typeof p.colLog === "object" ? p.colLog : {},
       questsDone: Array.isArray(p.questsDone) ? p.questsDone : [],
+      party: Array.isArray(p.party) ? p.party : [],
+      friends: Array.isArray(p.friends) ? p.friends : [],
+      whisperTarget: typeof p.whisperTarget === "string" && p.whisperTarget ? p.whisperTarget : null,
       chat: Array.isArray(p.chat) && p.chat.length > 0 ? p.chat : base.chat
     };
   } catch {
@@ -426,6 +436,8 @@ let pulseTimer = 0;
 let oreFloats = [];
 let dmgFloats = [];
 let pendingRecap = null;
+let targetMenu = null;
+let groundPatternCache = {};
 
 let px = 680, py = 520;
 let camZoom = 0.88;
@@ -438,8 +450,8 @@ let dragState = null;
 let pinchState = null;
 
 const friendlyEntities = [
-  { name: "Buddy", tag: "Ally", icon: "🤝", x: 1030, y: 955 },
-  { name: "Jayna", tag: "Player", icon: "🛡️", x: 1105, y: 895 }
+  { id: "ally_buddy", name: "Buddy", roleLabel: "Ally", icon: "🤝", hairColor: "#4a2e1b", tunicColor: "#2d4c3e", x: 1030, y: 955 },
+  { id: "ally_jayna", name: "Jayna", roleLabel: "Ranger", icon: "🏹", hairColor: "#7c3f1d", tunicColor: "#3b4d6b", x: 1105, y: 895 }
 ];
 
 function makeStationaryMobs() {
@@ -470,6 +482,65 @@ function makeStationaryMobs() {
 }
 let mobs = makeStationaryMobs();
 let activeMobIdx = 0;
+
+function seededRand(seed) {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function getRealisticGroundPattern(ctx, world) {
+  if (groundPatternCache[world.id]) return groundPatternCache[world.id];
+  const tile = document.createElement("canvas");
+  tile.width = 240;
+  tile.height = 240;
+  const g = tile.getContext("2d");
+
+  const isMap1 = world.id === "map1";
+  g.fillStyle = world.ground;
+  g.fillRect(0, 0, 240, 240);
+
+  for (let i = 0; i < 18; i++) {
+    const rx = seededRand(i * 11 + 1) * 240;
+    const ry = seededRand(i * 17 + 2) * 240;
+    const rad = 14 + seededRand(i * 23 + 3) * 24;
+    g.beginPath();
+    g.ellipse(rx, ry, rad, rad * 0.68, seededRand(i) * Math.PI, 0, Math.PI * 2);
+    g.fillStyle = isMap1
+      ? (i % 2 === 0 ? "rgba(128, 178, 92, 0.22)" : "rgba(67, 114, 53, 0.2)")
+      : "rgba(255, 255, 255, 0.04)";
+    g.fill();
+  }
+
+  for (let i = 0; i < 85; i++) {
+    const gx = seededRand(i * 31 + 5) * 240;
+    const gy = seededRand(i * 37 + 7) * 240;
+    const lean = (seededRand(i * 41) - 0.5) * 5;
+    const h = 4 + seededRand(i * 43) * 4;
+    g.strokeStyle = isMap1
+      ? (i % 3 === 0 ? "rgba(155, 204, 112, 0.55)" : "rgba(52, 92, 40, 0.45)")
+      : "rgba(226, 232, 240, 0.14)";
+    g.lineWidth = 1.1;
+    g.beginPath();
+    g.moveTo(gx, gy);
+    g.lineTo(gx + lean, gy - h);
+    g.moveTo(gx + 2, gy);
+    g.lineTo(gx + 2 + lean * 0.7, gy - h * 0.8);
+    g.stroke();
+  }
+
+  for (let i = 0; i < 24; i++) {
+    const px0 = seededRand(i * 53 + 9) * 240;
+    const py0 = seededRand(i * 59 + 11) * 240;
+    g.beginPath();
+    g.ellipse(px0, py0, 1.8 + seededRand(i) * 1.4, 1.1 + seededRand(i + 2) * 0.9, 0.2, 0, Math.PI * 2);
+    g.fillStyle = isMap1 ? "rgba(110, 95, 72, 0.35)" : "rgba(148, 163, 184, 0.2)";
+    g.fill();
+  }
+
+  const pat = ctx.createPattern(tile, "repeat");
+  groundPatternCache[world.id] = pat;
+  return pat;
+}
 
 function formatDuration(ms) {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -554,6 +625,7 @@ function clampCam() {
 
 function panCameraToWorld(wx, wy, label = "") {
   freeCam = true;
+  targetMenu = null;
   camX = wx - (VIEW_W / camZoom) / 2;
   camY = wy - (VIEW_H / camZoom) / 2;
   clampCam();
@@ -668,7 +740,66 @@ function toggleChopNearbyTree() {
   startSkillAction("woodcutting", tree.actionId, tree.label);
 }
 
+function openTargetMenu(personName, roleLabel, screenX = 200, screenY = 260) {
+  const clampedX = Math.max(16, Math.min(VIEW_W - 188, screenX));
+  const clampedY = Math.max(52, Math.min(VIEW_H - 220, screenY));
+  targetMenu = { name: personName, roleLabel: roleLabel || "Adventurer", x: clampedX, y: clampedY };
+  render();
+}
+
+function closeTargetMenu() {
+  if (!targetMenu) return;
+  targetMenu = null;
+  render();
+}
+
+function inviteToParty(personName) {
+  state.party = Array.isArray(state.party) ? state.party : [];
+  if (state.party.includes(personName)) {
+    banner(`${personName} is already in your party.`);
+  } else if (state.party.length >= 4) {
+    banner("Party is full (max 4 members).");
+  } else {
+    state.party.push(personName);
+    banner(`🎉 Invited ${personName} to your party (${state.party.length}/4).`);
+    save();
+  }
+  targetMenu = null;
+  render();
+}
+
+function addFriend(personName) {
+  state.friends = Array.isArray(state.friends) ? state.friends : [];
+  if (state.friends.includes(personName)) {
+    banner(`${personName} is already on your friends list.`);
+  } else {
+    state.friends.push(personName);
+    banner(`⭐ Added ${personName} to your friends list.`);
+    save();
+  }
+  targetMenu = null;
+  render();
+}
+
+function startWhisper(personName) {
+  state.whisperTarget = personName;
+  targetMenu = null;
+  save();
+  render();
+  setTimeout(() => {
+    const inp = document.getElementById("chat-inp");
+    if (inp) {
+      inp.focus();
+      banner(`💬 Whispering ${personName} — type your message.`);
+    }
+  }, 30);
+}
+
 function onArenaPointerDown(e) {
+  if (targetMenu) {
+    targetMenu = null;
+    render();
+  }
   const canvas = document.getElementById("arena-canvas");
   if (!canvas) return;
   const rect = canvas.getBoundingClientRect();
@@ -716,6 +847,27 @@ function onArenaPointerUp(e) {
   const sy = (e.clientY - rect.top) * scaleY;
   const wx = Math.max(40, Math.min(WORLD_W - 40, camX + sx / camZoom));
   const wy = Math.max(60, Math.min(WORLD_H - 60, camY + sy / camZoom));
+
+  let hitPerson = null;
+  let bestPersonDist = 28;
+  friendlyEntities.forEach(f => {
+    const d = Math.hypot(f.x - wx, f.y - wy);
+    if (d < bestPersonDist) {
+      bestPersonDist = d;
+      hitPerson = { name: f.name, roleLabel: f.roleLabel };
+    }
+  });
+  bots.forEach(b => {
+    const d = Math.hypot(b.x - wx, b.y - wy);
+    if (d < bestPersonDist) {
+      bestPersonDist = d;
+      hitPerson = { name: b.name, roleLabel: b.role?.label || "Bot" };
+    }
+  });
+  if (hitPerson) {
+    openTargetMenu(hitPerson.name, hitPerson.roleLabel, sx, sy);
+    return;
+  }
 
   let hitNode = null;
   let bestNodeDist = 36;
@@ -1282,6 +1434,88 @@ function addDmgFloat(wx, wy, txt, color = "#fef08a") {
   dmgFloats.push({ x: wx, y: wy, txt, color, life: 28 });
 }
 
+function drawHumanSprite(ctx, x, y, opts = {}) {
+  const {
+    hairColor = "#3b2314",
+    tunicColor = "#334155",
+    skinColor = "#eab693",
+    ringColor = null,
+    bob = 0,
+    styleKey = "melee"
+  } = opts;
+
+  ctx.save();
+  ctx.translate(x, y + bob);
+
+  ctx.beginPath();
+  ctx.ellipse(0, 14, 13, 6, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.34)";
+  ctx.fill();
+
+  if (ringColor) {
+    ctx.beginPath();
+    ctx.arc(0, 1, 17, 0, Math.PI * 2);
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "#3e2723";
+  ctx.beginPath();
+  ctx.roundRect(-6, 5, 4.5, 8, 2);
+  ctx.roundRect(1.5, 5, 4.5, 8, 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 9.5, 7.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = tunicColor;
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "#1e1b18";
+  ctx.stroke();
+
+  if (styleKey === "melee") {
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(9, 2);
+    ctx.lineTo(16, -9);
+    ctx.stroke();
+  } else if (styleKey === "range") {
+    ctx.strokeStyle = "#92400e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(10, 0, 8, -1.1, 1.1);
+    ctx.stroke();
+  } else if (styleKey === "mage") {
+    ctx.strokeStyle = "#78350f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(10, 8);
+    ctx.lineTo(12, -11);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(12, -13, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fill();
+  }
+
+  ctx.beginPath();
+  ctx.arc(0, -8, 6.2, 0, Math.PI * 2);
+  ctx.fillStyle = skinColor;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#1e1b18";
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, -10.5, 6.4, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.fillStyle = hairColor;
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function drawRockSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.save();
   ctx.translate(x, y);
@@ -1386,7 +1620,8 @@ function drawArena() {
   updateMovement();
 
   ctx.save();
-  ctx.fillStyle = world.ground;
+  const pat = getRealisticGroundPattern(ctx, world);
+  ctx.fillStyle = pat || world.ground;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
   ctx.scale(camZoom, camZoom);
@@ -1404,26 +1639,31 @@ function drawArena() {
     ctx.beginPath();
     ctx.ellipse(gx, gy, gr, gr * 0.72, 0, 0, Math.PI * 2);
     ctx.fillStyle = world.patch;
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.42;
     ctx.fill();
   });
   ctx.globalAlpha = 1;
 
-  ctx.strokeStyle = world.path;
-  ctx.lineWidth = 14;
   ctx.lineCap = "round";
-  ctx.globalAlpha = isDarkWorld ? 0.35 : 0.65;
+  ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(world.townSpawn.x, world.townSpawn.y);
-  ctx.lineTo(480, 1400);
+  ctx.quadraticCurveTo(740, 1180, 480, 1400);
   ctx.moveTo(world.townSpawn.x, world.townSpawn.y);
-  ctx.lineTo(1610, 450);
+  ctx.quadraticCurveTo(1350, 670, 1610, 450);
+  ctx.strokeStyle = isDarkWorld ? "rgba(120, 53, 15, 0.35)" : "rgba(110, 84, 52, 0.35)";
+  ctx.lineWidth = 22;
+  ctx.stroke();
+
+  ctx.strokeStyle = world.path;
+  ctx.lineWidth = 15;
+  ctx.globalAlpha = isDarkWorld ? 0.38 : 0.72;
   ctx.stroke();
   ctx.globalAlpha = 1;
 
   const softZones = [
-    { x: 515, y: 1435, rx: 325, ry: 235, fill: isDarkWorld ? "rgba(148,163,184,0.09)" : "rgba(226,232,240,0.24)", stroke: isDarkWorld ? "rgba(203,213,225,0.28)" : "rgba(71,85,105,0.45)", label: "⛏️ Mining Quarry", labelCol: isDarkWorld ? "#e2e8f0" : "#1e293b" },
-    { x: 1665, y: 525, rx: 300, ry: 270, fill: isDarkWorld ? "rgba(34,197,94,0.09)" : "rgba(187,247,208,0.25)", stroke: isDarkWorld ? "rgba(134,239,172,0.28)" : "rgba(21,128,61,0.45)", label: "🌲 Timber Grove", labelCol: isDarkWorld ? "#86efac" : "#14532d" }
+    { x: 515, y: 1435, rx: 325, ry: 235, fill: isDarkWorld ? "rgba(148,163,184,0.09)" : "rgba(196,184,158,0.22)", stroke: isDarkWorld ? "rgba(203,213,225,0.28)" : "rgba(71,85,105,0.45)", label: "⛏️ Mining Quarry", labelCol: isDarkWorld ? "#e2e8f0" : "#1e293b" },
+    { x: 1665, y: 525, rx: 300, ry: 270, fill: isDarkWorld ? "rgba(34,197,94,0.09)" : "rgba(120,168,94,0.22)", stroke: isDarkWorld ? "rgba(134,239,172,0.28)" : "rgba(21,128,61,0.45)", label: "🌲 Timber Grove", labelCol: isDarkWorld ? "#86efac" : "#14532d" }
   ];
   softZones.forEach(z => {
     if (z.x + z.rx < camX || z.x - z.rx > camX + visW || z.y + z.ry < camY || z.y - z.ry > camY + visH) return;
@@ -1442,7 +1682,7 @@ function drawArena() {
 
   ctx.beginPath();
   ctx.arc(world.townSpawn.x, world.townSpawn.y, 72, 0, Math.PI * 2);
-  ctx.fillStyle = isDarkWorld ? "rgba(16, 185, 129, 0.16)" : "rgba(255, 255, 255, 0.35)";
+  ctx.fillStyle = isDarkWorld ? "rgba(16, 185, 129, 0.16)" : "rgba(232, 216, 180, 0.34)";
   ctx.fill();
   ctx.strokeStyle = isDarkWorld ? "rgba(110, 231, 183, 0.55)" : "#15803d";
   ctx.lineWidth = 2.2;
@@ -1485,7 +1725,7 @@ function drawArena() {
 
   ctx.beginPath();
   ctx.arc(px, py, CIRCLE_RADIUS, 0, Math.PI * 2);
-  ctx.fillStyle = isDarkWorld ? "rgba(253, 224, 71, 0.02)" : "rgba(255, 255, 255, 0.08)";
+  ctx.fillStyle = isDarkWorld ? "rgba(253, 224, 71, 0.02)" : "rgba(255, 255, 255, 0.06)";
   ctx.fill();
   ctx.strokeStyle = isDarkWorld ? "rgba(253, 224, 71, 0.22)" : "rgba(20, 83, 45, 0.36)";
   ctx.lineWidth = 1.6;
@@ -1493,38 +1733,32 @@ function drawArena() {
 
   friendlyEntities.forEach(f => {
     if (f.x < camX - 60 || f.x > camX + visW + 60 || f.y < camY - 60 || f.y > camY + visH + 60) return;
-    ctx.beginPath();
-    ctx.arc(f.x, f.y, 15, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
-    ctx.fill();
-    ctx.strokeStyle = "#0284c7";
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.font = "15px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(f.icon, f.x, f.y + 5);
+    drawHumanSprite(ctx, f.x, f.y, {
+      hairColor: f.hairColor,
+      tunicColor: f.tunicColor,
+      ringColor: "#38bdf8",
+      styleKey: f.id === "ally_jayna" ? "range" : "melee"
+    });
     ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center";
     ctx.fillStyle = isDarkWorld ? "#7dd3fc" : "#0c4a6e";
-    ctx.fillText(`${f.name}`, f.x, f.y - 20);
+    ctx.fillText(f.name, f.x, f.y - 21);
   });
 
   bots.forEach(b => {
     if (b.x < camX - 70 || b.x > camX + visW + 70 || b.y < camY - 70 || b.y > camY + visH + 70) return;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 12, 0, Math.PI * 2);
-    ctx.fillStyle = b.isMoving ? "rgba(250, 204, 21, 0.35)" : "rgba(14, 165, 233, 0.35)";
-    ctx.fill();
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = b.isMoving ? "#fef08a" : "#e0f2fe";
-    ctx.stroke();
-
-    ctx.font = "12px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(b.isMoving ? "🏃" : (b.role.icon || "🤖"), b.x, b.y + 4);
+    drawHumanSprite(ctx, b.x, b.y, {
+      hairColor: b.hairColor,
+      tunicColor: b.tunicColor,
+      ringColor: b.isMoving ? "#fde047" : null,
+      bob: b.isMoving ? Math.sin(pulseTimer * 2.5) * 1.5 : 0,
+      styleKey: b.role?.style || "melee"
+    });
 
     ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center";
     ctx.fillStyle = isDarkWorld ? "#e0f2fe" : "#0f172a";
-    ctx.fillText(`${b.name} (${b.isMoving ? "Moving" : b.role.label})`, b.x, b.y - 16);
+    ctx.fillText(`${b.name} (${b.isMoving ? "Moving" : b.role.label})`, b.x, b.y - 21);
   });
 
   mobs.forEach((m, idx) => {
@@ -1565,25 +1799,17 @@ function drawArena() {
     ctx.fillText(`x${m.bars}`, m.x + bw / 2 + 8, m.y + 13);
   });
 
-  const pBob = walkGoal ? 0 : Math.cos(pulseTimer * 1.4) * 2;
-  ctx.beginPath();
-  ctx.ellipse(px, py + 14 + pBob, 16, 7, 0, 0, Math.PI * 2);
-  ctx.fillStyle = isDarkWorld ? "rgba(0,0,0,0.4)" : "rgba(20,45,20,0.28)";
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(px, py + pBob, 16, 0, Math.PI * 2);
-  ctx.fillStyle = "#f59e0b";
-  ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = "#fef08a";
-  ctx.stroke();
-
-  ctx.font = "16px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(STYLES[state.style]?.icon || "⚔️", px, py + 5 + pBob);
+  const pBob = walkGoal ? Math.sin(pulseTimer * 2.5) * 1.5 : Math.cos(pulseTimer * 1.2) * 1.2;
+  drawHumanSprite(ctx, px, py, {
+    hairColor: "#2b1d14",
+    tunicColor: "#9a3412",
+    ringColor: "#f59e0b",
+    bob: pBob,
+    styleKey: state.style || "melee"
+  });
 
   ctx.font = "bold 10px sans-serif";
+  ctx.textAlign = "center";
   ctx.fillStyle = isDarkWorld ? "#fef08a" : "#0f172a";
   ctx.fillText(`<${state.guild}> ${state.name}`, px, py - 24 + pBob);
 
@@ -1769,7 +1995,7 @@ function stepTick() {
     drawArena();
   } else if (inventoryOrSkillChanged && (tab === "gear" || tab === "bag" || tab === "skills")) {
     render();
-  } else if (tab === "menu" && (state.menuSection === "timer" || state.menuSection === "board")) {
+  } else if (tab === "menu" && (state.menuSection === "timer" || state.menuSection === "board") && !targetMenu) {
     render();
   }
   renderXpPopup();
@@ -1800,6 +2026,7 @@ function renderXpPopup() {
 }
 
 function setTab(next) {
+  targetMenu = null;
   if (next !== "combat" && tab === next) {
     tab = "combat";
   } else {
@@ -1816,7 +2043,12 @@ function sendChat() {
   const inp = document.getElementById("chat-inp");
   const txt = (inp?.value || "").trim();
   if (!txt) return;
-  state.chat.push({ ch: "World", who: `${state.name} · Lv ${totalLv()}`, msg: txt });
+  if (state.whisperTarget) {
+    state.chat.push({ ch: `To ${state.whisperTarget}`, who: `${state.name} · Lv ${totalLv()}`, msg: txt });
+    state.whisperTarget = null;
+  } else {
+    state.chat.push({ ch: "World", who: `${state.name} · Lv ${totalLv()}`, msg: txt });
+  }
   if (state.chat.length > 25) state.chat.shift();
   inp.value = "";
   save();
@@ -1897,6 +2129,35 @@ function totalCookedFood() {
   }, 0);
 }
 
+function renderTargetContextMenu() {
+  if (!targetMenu) return "";
+  const isFriend = (state.friends || []).includes(targetMenu.name);
+  const inParty = (state.party || []).includes(targetMenu.name);
+  return `
+    <div onclick="closeTargetMenu()" class="fixed inset-0 z-40 bg-black/25"></div>
+    <div style="left:${targetMenu.x}px;top:${targetMenu.y}px" class="fixed z-50 w-44 parchment-card rounded-xl p-1.5 text-xs text-slate-900 space-y-1 border-2 border-amber-600">
+      <div class="px-2 py-1 border-b border-amber-800/20 flex items-center justify-between">
+        <div class="truncate">
+          <div class="font-extrabold text-amber-950 truncate">${targetMenu.name}</div>
+          <div class="text-[10px] font-semibold text-slate-600">${targetMenu.roleLabel}</div>
+        </div>
+        <button onclick="closeTargetMenu()" class="text-rose-700 font-extrabold text-xs px-1">✕</button>
+      </div>
+      <button onclick="inviteToParty('${targetMenu.name}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-amber-400/35 font-bold flex items-center justify-between">
+        <span>⚔️ Invite to party</span>
+        ${inParty ? `<span class="text-[10px] text-emerald-800">In</span>` : ""}
+      </button>
+      <button onclick="addFriend('${targetMenu.name}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-amber-400/35 font-bold flex items-center justify-between">
+        <span>⭐ Add friend</span>
+        ${isFriend ? `<span class="text-[10px] text-amber-900">Added</span>` : ""}
+      </button>
+      <button onclick="startWhisper('${targetMenu.name}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-amber-400/35 font-bold">
+        <span>💬 Whisper</span>
+      </button>
+    </div>
+  `;
+}
+
 function render() {
   const main = document.getElementById("main-view");
   if (!main) return;
@@ -1945,10 +2206,12 @@ function render() {
             <div class="max-h-12 overflow-y-auto space-y-0.5 leading-tight">
               ${state.chat.slice(-2).map(c => `<div><span class="font-bold text-amber-800">[${c.ch}]</span> <span class="font-semibold text-blue-900">${c.who}:</span> ${c.msg}</div>`).join("")}
             </div>
-            <div class="flex gap-1.5 pt-1 border-t border-amber-900/20">
-              <span class="px-2 py-0.5 rounded bg-amber-900/15 text-[10px] font-bold text-amber-950">Near ▾</span>
-              <input id="chat-inp" onkeydown="if(event.key==='Enter')sendChat()" placeholder="Type here..." class="flex-1 bg-white/85 rounded px-2 py-0.5 text-[11px] text-slate-900 outline-none" />
-              <button onclick="sendChat()" class="px-2.5 py-0.5 rounded bg-sky-600 text-white font-bold text-[11px]">➤</button>
+            <div class="flex gap-1.5 pt-1 border-t border-amber-900/20 items-center">
+              ${state.whisperTarget
+                ? `<button onclick="state.whisperTarget=null;save();render()" class="px-2 py-0.5 rounded bg-purple-700 text-white text-[10px] font-bold shrink-0">To ${state.whisperTarget} ✕</button>`
+                : `<span class="px-2 py-0.5 rounded bg-amber-900/15 text-[10px] font-bold text-amber-950 shrink-0">Near ▾</span>`}
+              <input id="chat-inp" onkeydown="if(event.key==='Enter')sendChat()" placeholder="${state.whisperTarget ? `Whisper ${state.whisperTarget}...` : "Type here..."}" class="flex-1 bg-white/85 rounded px-2 py-0.5 text-[11px] text-slate-900 outline-none min-w-0" />
+              <button onclick="sendChat()" class="px-2.5 py-0.5 rounded bg-sky-600 text-white font-bold text-[11px] shrink-0">➤</button>
             </div>
           </div>
 
@@ -2005,6 +2268,8 @@ function render() {
               </div>
             </div>
           </div>
+
+          ${renderTargetContextMenu()}
 
           ${state.homeOverlay === "map" ? `
             <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5">
@@ -2251,8 +2516,8 @@ function render() {
       const timerActive = isIdleTimerActive();
 
       const contenders = [
-        { name: `${state.name} (You)`, isYou: true, skills: state.skills, gold: state.gold, roleLabel: STYLES[state.style]?.name || "Player" },
-        ...bots.map(b => ({ name: b.name, isYou: false, skills: b.skills, gold: b.gold, roleLabel: b.role.label }))
+        { name: `${state.name} (You)`, rawName: state.name, isYou: true, skills: state.skills, gold: state.gold, roleLabel: STYLES[state.style]?.name || "Player" },
+        ...bots.map(b => ({ name: b.name, rawName: b.name, isYou: false, skills: b.skills, gold: b.gold, roleLabel: b.role.label }))
       ];
       const sortKey = state.boardSort || "totalXp";
       contenders.sort((a, b) => {
@@ -2266,6 +2531,7 @@ function render() {
             <div>
               <div class="font-extrabold text-sm text-amber-950">☰ Menu Hub</div>
               <div class="text-[10px] font-bold text-slate-700">${state.name} &lt;${state.guild}&gt; • Total Lv ${totalLv()} • 🪙 ${(state.gold || 0).toLocaleString()}</div>
+              <div class="text-[10px] font-semibold text-slate-600">Party (${(state.party || []).length}/4): ${(state.party || []).length ? state.party.join(", ") : "None"} • Friends: ${(state.friends || []).length}</div>
             </div>
             <button onclick="setTab('combat')" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
           </div>
@@ -2303,7 +2569,7 @@ function render() {
               <div class="parchment-card rounded-2xl p-3 space-y-2">
                 <div class="flex justify-between items-center">
                   <span class="font-extrabold text-amber-950">🏆 Leaderboard (35 Active Bots + You)</span>
-                  <span class="text-[10px] font-bold text-slate-600">Live</span>
+                  <span class="text-[10px] font-bold text-slate-600">Tap row for menu</span>
                 </div>
                 <div class="flex gap-1 overflow-x-auto pb-1 text-[10px] font-extrabold">
                   <button onclick="state.boardSort='totalXp';save();render()" class="px-2 py-1 rounded-lg shrink-0 ${sortKey==='totalXp'?'bg-amber-500 text-slate-950':'bg-white/80 text-slate-800'}">Total XP</button>
@@ -2314,7 +2580,8 @@ function render() {
                     const metricXp = sortKey === "totalXp" ? totalXpFromSkills(c.skills) : (c.skills[sortKey] || 0);
                     const cap = ["hp", "atk", "def", "range", "mage"].includes(sortKey) ? MAX_COMBAT_LV : MAX_SKILL_LV;
                     const subLv = sortKey === "totalXp" ? totalLvFromSkills(c.skills) : lvFromXp(metricXp, cap);
-                    return `<div class="p-2 rounded-xl border flex justify-between items-center ${c.isYou?'bg-amber-300/60 border-amber-700':'bg-white/85 border-amber-800/20'}">
+                    const rowClick = c.isYou ? "" : `onclick="openTargetMenu('${c.rawName}','${c.roleLabel}',110,220)"`;
+                    return `<div ${rowClick} class="p-2 rounded-xl border flex justify-between items-center ${c.isYou?'bg-amber-300/60 border-amber-700':'bg-white/85 border-amber-800/20 cursor-pointer active:scale-[0.99]'}">
                       <div>
                         <div class="font-extrabold">#${idx + 1} ${c.name} <span class="text-[10px] font-semibold text-slate-600">(${c.roleLabel})</span></div>
                         <div class="text-[10px] text-slate-700">${sortKey === "totalXp" ? `Total Lv ${subLv}` : `${sortKey.toUpperCase()} Lv.${subLv}`} • 🪙 ${Math.floor(c.gold).toLocaleString()}</div>
@@ -2424,6 +2691,8 @@ function render() {
               <button onclick="if(confirm('Reset save?')){localStorage.removeItem('pocket_field_v8');location.reload();}" class="w-full py-2 rounded-xl bg-rose-600 text-white font-extrabold">🗑️ Reset Save Data</button>
             </div>
           ` : ""}
+
+          ${renderTargetContextMenu()}
         </div>
       `;
     }
