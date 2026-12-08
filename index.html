@@ -1741,7 +1741,7 @@ function syncCanvasResolution(canvas, logicalW, logicalH) {
   return ctx;
 }
 
-function drawLowPolyPolygon(ctx, points, color, strokeColor = "rgba(15,10,8,0.7)", strokeW = 1.1) {
+function drawLowPolyPolygon(ctx, points, color, strokeColor = "rgba(15,10,8,0.75)", strokeW = 1.15) {
   if (points.length < 3) return;
   ctx.beginPath();
   ctx.moveTo(points[0][0], points[0][1]);
@@ -1749,63 +1749,106 @@ function drawLowPolyPolygon(ctx, points, color, strokeColor = "rgba(15,10,8,0.7)
   ctx.closePath();
   ctx.fillStyle = color;
   ctx.fill();
-  if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = strokeW; ctx.stroke(); }
+  if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = strokeW; ctx.lineJoin = "round"; ctx.stroke(); }
 }
 
 function drawHumanSprite(ctx, x, y, opts = {}) {
   const {
     hairStyle = "short", hairColor = "#7c3f1d", tunicColor = "#2d5a27", skinColor = "#eab693",
     cloak = true, bob = 0, styleKey = "melee", armorTier = null, armorStyle = null,
-    weaponTier = "T1", hasLegs = false, isAttacking = false, scale = 1.32
+    weaponTier = "T1", hasLegs = false, isAttacking = false, scale = 1.36
   } = opts;
   const armorPal = armorTier && TIER_PALETTES[armorStyle || styleKey]?.[armorTier] ? TIER_PALETTES[armorStyle || styleKey][armorTier] : null;
   const wepPal = TIER_PALETTES[styleKey]?.[weaponTier] || TIER_PALETTES.melee.T1;
+  const slashSwing = isAttacking ? Math.sin(pulseTimer * 6) * 0.45 : 0;
 
   ctx.save();
   ctx.translate(x, y + bob);
   ctx.scale(scale, scale);
 
+  // Ground shadow
   ctx.beginPath();
-  ctx.ellipse(0, 15.5, 12, 5.5, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(10,10,15,0.42)";
+  ctx.ellipse(0, 16, 12.5, 5.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(8,8,12,0.45)";
   ctx.fill();
 
+  // Flowing cloak / cape
   if (cloak || armorTier === "T5") {
-    drawLowPolyPolygon(ctx, [[-6.5, -5], [6.5, -5], [7.8, 14], [0, 15.5], [-7.8, 14]], "#1f3a1f");
+    const capeBase = armorPal ? shadeHex(armorPal.secondary, -14) : "#1d3b1e";
+    drawLowPolyPolygon(ctx, [[-6.5, -5.5], [6.5, -5.5], [8.5, 13.5], [2.5, 15.5], [-3, 14.5], [-8.5, 13.5]], capeBase, "#0f172a", 1.15);
+    drawLowPolyPolygon(ctx, [[-4, -5], [2.5, -5], [4, 14.2], [-2.5, 14.2]], shadeHex(capeBase, 14), null);
   }
+
+  // Legs + boots
   const legC = armorPal && (hasLegs || armorTier) ? armorPal.secondary : "#3b2314";
-  drawLowPolyPolygon(ctx, [[-5.2, 3.5], [-1.5, 3.5], [-1.2, 13.2], [-5.2, 13.2]], legC);
-  drawLowPolyPolygon(ctx, [[1.5, 3.5], [5.2, 3.5], [5.2, 13.2], [1.2, 13.2]], shadeHex(legC, -12));
+  drawLowPolyPolygon(ctx, [[-5.6, 3.5], [-1.4, 3.5], [-1.2, 13.5], [-5.8, 13.5]], legC, "#120b07", 1.1);
+  drawLowPolyPolygon(ctx, [[1.4, 3.5], [5.6, 3.5], [5.8, 13.5], [1.2, 13.5]], shadeHex(legC, -16), "#120b07", 1.1);
+  drawLowPolyPolygon(ctx, [[-6.5, 11.2], [-1.0, 11.2], [-0.8, 14.4], [-6.8, 14.4]], "#291910", "#090604", 1.0);
+  drawLowPolyPolygon(ctx, [[1.0, 11.2], [6.5, 11.2], [6.8, 14.4], [0.8, 14.4]], "#1f130c", "#090604", 1.0);
 
+  // Torso (multi-facet shaded)
   const bodyC = armorPal ? armorPal.primary : tunicColor;
-  drawLowPolyPolygon(ctx, [[-7.2, -5.5], [0, -6], [7.2, -5.5], [5.5, 4], [-5.5, 4]], bodyC);
-  if (armorPal) drawLowPolyPolygon(ctx, [[-5.6, 1], [5.6, 1], [5.4, 3.2], [-5.4, 3.2]], armorPal.trim);
+  drawLowPolyPolygon(ctx, [[-7.8, -5.8], [0, -6.5], [7.8, -5.8], [6.2, 4.2], [-6.2, 4.2]], bodyC, "#120b07", 1.2);
+  drawLowPolyPolygon(ctx, [[-7.4, -5.4], [0, -6.1], [0, 3.8], [-5.8, 3.8]], shadeHex(bodyC, 22), null);
+  drawLowPolyPolygon(ctx, [[0, -6.1], [7.4, -5.4], [5.8, 3.8], [0, 3.8]], shadeHex(bodyC, -20), null);
 
+  // Belt & trim
+  const trimC = armorPal ? armorPal.trim : "#d9a441";
+  drawLowPolyPolygon(ctx, [[-6.3, 1.2], [6.3, 1.2], [6.0, 3.6], [-6.0, 3.6]], trimC, "#120b07", 0.95);
+  drawLowPolyPolygon(ctx, [[-1.8, 0.8], [1.8, 0.8], [1.8, 4.0], [-1.8, 4.0]], "#facc15", "#451a03", 0.9);
+
+  // Shoulder pauldrons
+  drawLowPolyPolygon(ctx, [[-10.2, -5.8], [-5.8, -7.2], [-4.8, -1.8], [-9.4, -1.2]], shadeHex(bodyC, 12), "#120b07", 1.1);
+  drawLowPolyPolygon(ctx, [[5.8, -7.2], [10.2, -5.8], [9.4, -1.2], [4.8, -1.8]], shadeHex(bodyC, -14), "#120b07", 1.1);
+
+  // Weapon & off-hand detail
+  ctx.save();
+  ctx.translate(7.5, -1.5);
+  ctx.rotate(slashSwing);
   if (styleKey === "range") {
-    ctx.strokeStyle = wepPal.blade || "#8c5630";
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = wepPal.blade || "#92400e";
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(7.2, -11.5); ctx.quadraticCurveTo(isAttacking ? 14 : 11, 0, 8, 11);
+    ctx.moveTo(0, -11); ctx.quadraticCurveTo(isAttacking ? 8.5 : 5.5, 0, 0.5, 11);
     ctx.stroke();
+    ctx.strokeStyle = "#f1f5f9";
+    ctx.lineWidth = 1.0;
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0.5, 11); ctx.stroke();
+    ctx.strokeStyle = "#fde68a";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(isAttacking ? -3 : -1, 0); ctx.lineTo(isAttacking ? 12 : 9, 0); ctx.stroke();
   } else if (styleKey === "melee") {
-    ctx.strokeStyle = shadeHex(wepPal.blade, 30);
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.moveTo(7.5, 1.5); ctx.lineTo(16.5, -12.5);
-    ctx.stroke();
+    drawLowPolyPolygon(ctx, [[0, 1.5], [11.5, -12.5], [13.5, -10.5], [2.2, 3.2]], shadeHex(wepPal.blade, 35), "#0f172a", 1.0);
+    drawLowPolyPolygon(ctx, [[-2.5, -0.5], [3.5, 4.5], [2.2, 6.2], [-3.8, 1.2]], trimC, "#1e1b18", 0.9);
   } else {
     ctx.strokeStyle = "#6b3e26";
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(8.5, 6.5); ctx.lineTo(11.5, -12.5);
-    ctx.stroke();
-    ctx.fillStyle = wepPal.blade;
-    ctx.beginPath(); ctx.arc(11.5, -13.5, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(0, 7.5); ctx.lineTo(4.5, -12.5); ctx.stroke();
+    ctx.fillStyle = wepPal.blade || "#e879f9";
+    ctx.beginPath(); ctx.arc(4.8, -14, isAttacking ? 4.4 : 3.3, 0, Math.PI * 2); ctx.fill();
   }
+  ctx.restore();
 
-  drawLowPolyPolygon(ctx, [[-4.5, -10.5], [4.5, -10.5], [4.8, -5.5], [-4.8, -5.5]], skinColor);
-  drawLowPolyPolygon(ctx, [[-5.8, -9.8], [0, -15.5], [5.8, -9.8], [6.2, -8.2], [-6.2, -8.2]], armorPal ? armorPal.primary : "#2d5a27");
-  if (hairStyle === "spiky") drawLowPolyPolygon(ctx, [[-4, -14.5], [-1, -18.5], [2, -15]], hairColor);
+  // Head & facial details
+  drawLowPolyPolygon(ctx, [[-4.8, -11.2], [4.8, -11.2], [5.2, -5.8], [0, -4.8], [-5.2, -5.8]], skinColor, "#120b07", 1.15);
+  drawLowPolyPolygon(ctx, [[0, -11.2], [4.8, -11.2], [5.2, -5.8], [0, -4.8]], shadeHex(skinColor, -14), null);
+  // Eyes
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(-3.0, -8.8, 1.6, 1.8);
+  ctx.fillRect(1.5, -8.8, 1.6, 1.8);
+
+  // Hair / hood styling
+  const hoodC = armorPal ? armorPal.primary : hairColor;
+  drawLowPolyPolygon(ctx, [[-6.2, -10.2], [-3.5, -15.6], [3.5, -15.6], [6.2, -10.2], [4.8, -8.8], [-4.8, -8.8]], hoodC, "#120b07", 1.15);
+  if (hairStyle === "spiky") {
+    drawLowPolyPolygon(ctx, [[-4.5, -14.8], [-2.2, -19.2], [0.2, -15.2]], hairColor, "#120b07", 1.0);
+    drawLowPolyPolygon(ctx, [[0.4, -15.2], [2.8, -18.8], [4.8, -14.4]], hairColor, "#120b07", 1.0);
+  } else if (hairStyle === "long") {
+    drawLowPolyPolygon(ctx, [[-6.4, -11.5], [-4.5, -11.5], [-5.2, -3.5], [-7.2, -4.2]], hairColor, "#120b07", 1.0);
+    drawLowPolyPolygon(ctx, [[4.5, -11.5], [6.4, -11.5], [7.2, -4.2], [5.2, -3.5]], hairColor, "#120b07", 1.0);
+  } else if (hairStyle === "messy") {
+    drawLowPolyPolygon(ctx, [[-5.8, -13.5], [-1.5, -17.2], [2.5, -16.5], [5.8, -13.0]], hairColor, "#120b07", 1.0);
+  }
 
   ctx.restore();
 }
@@ -1813,15 +1856,48 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
 function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
   ctx.save();
   ctx.translate(x, y + bob);
-  const s = isMain ? 1.24 : 0.98;
+  const s = isMain ? 1.28 : 1.02;
   ctx.scale(s, s);
+
+  // Shadow
+  ctx.beginPath();
+  ctx.ellipse(0, 11.5, 13, 4.8, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(8,8,12,0.42)";
+  ctx.fill();
+
   if (kind === "blorch") {
-    drawLowPolyPolygon(ctx, [[-14, 5], [-15, -5], [-9, -13], [0, -15], [9, -13], [15, -5], [14, 5], [7, 8], [-7, 8]], "#ea580c", "#180904", 1.5);
+    // Squat horned brute with shaded facets, horns, and eyes
+    drawLowPolyPolygon(ctx, [[-11, -10], [-15, -18], [-7, -13]], "#fef3c7", "#180904", 1.2);
+    drawLowPolyPolygon(ctx, [[11, -10], [15, -18], [7, -13]], "#fde68a", "#180904", 1.2);
+    drawLowPolyPolygon(ctx, [[-14.5, 5], [-15.5, -5], [-9.5, -13.5], [0, -15.5], [9.5, -13.5], [15.5, -5], [14.5, 5], [7.5, 9], [-7.5, 9]], "#ea580c", "#180904", 1.5);
+    drawLowPolyPolygon(ctx, [[-14.5, 5], [-15.5, -5], [-9.5, -13.5], [0, -15.5], [0, 9], [-7.5, 9]], "#fb923c", null);
+    drawLowPolyPolygon(ctx, [[-6.5, 1.5], [6.5, 1.5], [5.2, 8.2], [-5.2, 8.2]], "#fed7aa", null);
+    // Glowing eyes
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(-7.2, -5.5, 3.2, 2.6);
+    ctx.fillRect(4.0, -5.5, 3.2, 2.6);
+    ctx.fillStyle = "#180904";
+    ctx.fillRect(-6.0, -5.0, 1.4, 1.8);
+    ctx.fillRect(4.8, -5.0, 1.4, 1.8);
   } else if (kind === "fizzik") {
-    drawLowPolyPolygon(ctx, [[-7, 3], [-9, -5], [-4, -14], [-1, -10], [1, -17], [4, -11], [9, -5], [7, 3], [0, 9]], "#ea580c", "#1c0a00", 1.4);
+    // Tall jagged flame/ember wisp with faceted core
+    drawLowPolyPolygon(ctx, [[-7.5, 5], [-10.5, -4], [-5.5, -13], [-2.5, -9], [0, -18.5], [2.8, -9.5], [6.2, -14], [10.5, -4], [7.5, 5], [0, 10]], "#dc2626", "#1c0a00", 1.45);
+    drawLowPolyPolygon(ctx, [[-5.5, 3], [-6.5, -4], [0, -13], [6.2, -4], [5.2, 3], [0, 7.5]], "#f97316", null);
+    drawLowPolyPolygon(ctx, [[-2.6, 1.5], [0, -7], [2.6, 1.5], [0, 5.2]], "#fde047", null);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-4.2, -3.5, 2.2, 2.2);
+    ctx.fillRect(2.0, -3.5, 2.2, 2.2);
   } else {
-    drawLowPolyPolygon(ctx, [[-11, 8], [-12, -5], [-6, -13], [0, -14], [6, -13], [12, -5], [11, 8], [0, 11]], "#64748b", "#0f172a", 1.4);
+    // Stone Imp: hunched rock beast with faceted slate plates & glowing eyes
+    drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [7.5, -13.5], [13.5, -4], [12, 8], [5.5, 11], [-5.5, 11]], "#475569", "#0f172a", 1.45);
+    drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [0, 11], [-5.5, 11]], "#94a3b8", null);
+    drawLowPolyPolygon(ctx, [[-14.5, 2], [-10.5, 1], [-9.5, 7.5], [-13.5, 8.5]], "#64748b", "#0f172a", 1.15);
+    drawLowPolyPolygon(ctx, [[10.5, 1], [14.5, 2], [13.5, 8.5], [9.5, 7.5]], "#334155", "#0f172a", 1.15);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(-6.5, -5.2, 3.0, 2.2);
+    ctx.fillRect(3.5, -5.2, 3.0, 2.2);
   }
+
   ctx.restore();
 }
 
@@ -1934,7 +2010,7 @@ function drawArena() {
       styleKey: b.role?.style || "range", scale: 1.22
     });
     ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#e0f2fe";
-    ctx.fillText(b.name, b.x, b.y - 24);
+    ctx.fillText(b.name, b.x, b.y - 26);
   });
 
   mobs.forEach((m, idx) => {
@@ -1946,10 +2022,10 @@ function drawArena() {
       ctx.beginPath(); ctx.arc(m.x, m.y, 22, 0, Math.PI * 2);
       ctx.strokeStyle = "#ea580c"; ctx.lineWidth = 2; ctx.stroke();
     }
-    drawMobSprite(ctx, m.x, m.y, m.kind, m.main, Math.sin(pulseTimer * 1.8 + idx) * 1.2);
+    drawMobSprite(ctx, m.x, m.y, m.kind, m.main, Math.sin(pulseTimer * 1.8 + idx) * 1.3);
     const bw = m.main ? 40 : 32;
-    ctx.fillStyle = "#090d16"; ctx.fillRect(m.x - bw / 2, m.y - 24, bw, 5);
-    ctx.fillStyle = "#22c55e"; ctx.fillRect(m.x - bw / 2 + 1, m.y - 23, (bw - 2) * ratio, 3);
+    ctx.fillStyle = "#090d16"; ctx.fillRect(m.x - bw / 2, m.y - 26, bw, 5);
+    ctx.fillStyle = "#22c55e"; ctx.fillRect(m.x - bw / 2 + 1, m.y - 25, (bw - 2) * ratio, 3);
   });
 
   for (let i = attackBeams.length - 1; i >= 0; i--) {
@@ -1964,11 +2040,11 @@ function drawArena() {
   drawHumanSprite(ctx, px, py, {
     hairStyle: app.hairStyle, hairColor: app.hairColor, tunicColor: app.tunicColor, skinColor: app.skinColor,
     cloak: app.cloak, armorTier: eqVis.armorTier, armorStyle: eqVis.armorStyle, weaponTier: eqVis.weaponTier,
-    hasLegs: eqVis.hasLegs, styleKey: eqVis.styleKey, isAttacking: playerAttackAnim > 0 || (state.task?.type === "combat" && mobsInCircle().length > 0), scale: 1.32
+    hasLegs: eqVis.hasLegs, styleKey: eqVis.styleKey, isAttacking: playerAttackAnim > 0 || (state.task?.type === "combat" && mobsInCircle().length > 0), scale: 1.36
   });
 
   ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fef08a";
-  ctx.fillText(`<${state.guild}> ${state.name}`, px, py - 28);
+  ctx.fillText(`<${state.guild}> ${state.name}`, px, py - 30);
 
   const hpPct = Math.max(0, Math.min(1, playerHp / Math.max(1, st.maxHp)));
   ctx.fillStyle = "#0f172a"; ctx.fillRect(px - 26, py + 24, 52, 6);
