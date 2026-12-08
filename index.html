@@ -549,6 +549,7 @@ let tab = "combat";
 let tickMs = 0;
 let turnCount = 0;
 let playerHp = 100;
+let playerAttackAnim = 0;
 let pulseTimer = 0;
 let oreFloats = [];
 let dmgFloats = [];
@@ -631,7 +632,7 @@ function getRealisticGroundPattern(ctx, world) {
     g.lineTo(x1, y1);
     g.lineTo(x2, y2);
     g.closePath();
-    g.fillStyle = i % 2 === 0 ? "rgba(255, 255, 255, 0.035)" : "rgba(0, 0, 0, 0.05)";
+    g.fillStyle = i % 2 === 0 ? "rgba(255, 255, 255, 0.032)" : "rgba(0, 0, 0, 0.048)";
     g.fill();
   }
 
@@ -639,7 +640,7 @@ function getRealisticGroundPattern(ctx, world) {
     for (let i = 0; i < 15; i++) {
       const cx = seededRand(i * 33 + 7) * 240;
       const cy = seededRand(i * 29 + 11) * 240;
-      g.strokeStyle = i % 2 === 0 ? "rgba(234, 88, 12, 0.28)" : "rgba(249, 115, 22, 0.16)";
+      g.strokeStyle = i % 2 === 0 ? "rgba(234, 88, 12, 0.24)" : "rgba(249, 115, 22, 0.14)";
       g.lineWidth = 1.6;
       g.beginPath();
       g.moveTo(cx, cy);
@@ -1593,7 +1594,23 @@ function addDmgFloat(wx, wy, txt, color = "#fef08a") {
   dmgFloats.push({ x: wx, y: wy, txt, color, life: 28 });
 }
 
-function drawLowPolyPolygon(ctx, points, color, strokeColor = "rgba(0,0,0,0.22)", strokeW = 1.0) {
+function syncCanvasResolution(canvas, logicalW, logicalH) {
+  if (!canvas) return null;
+  const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const targetW = Math.round(logicalW * dpr);
+  const targetH = Math.round(logicalH * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  return ctx;
+}
+
+function drawLowPolyPolygon(ctx, points, color, strokeColor = "rgba(15, 10, 8, 0.72)", strokeW = 1.15) {
   if (points.length < 3) return;
   ctx.beginPath();
   ctx.moveTo(points[0][0], points[0][1]);
@@ -1625,6 +1642,7 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     weaponTier = "T1",
     hasLegs = false,
     hasShield = false,
+    isAttacking = false,
     scale = 1.32
   } = opts;
 
@@ -1638,7 +1656,7 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
 
   ctx.beginPath();
   ctx.ellipse(0, 15.5, 12, 5.5, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(10, 10, 15, 0.42)";
+  ctx.fillStyle = "rgba(10, 10, 15, 0.45)";
   ctx.fill();
 
   if (styleKey === "range") {
@@ -1672,17 +1690,13 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   }
 
   const armC = armorPal ? armorPal.secondary : skinColor;
-  if (styleKey === "range") {
+  if (styleKey === "range" && isAttacking) {
     drawLowPolyPolygon(ctx, [[5.5, -4], [11.5, -2], [11.2, 0.5], [5.5, -1.5]], shadeHex(armC, 15));
     drawLowPolyPolygon(ctx, [[11.5, -2.5], [13.2, -2.5], [13.2, 0.5], [11.5, 0.5]], skinColor);
-  } else {
-    drawLowPolyPolygon(ctx, [[5.5, -4.5], [8.5, -4.2], [7.5, 4.5], [4.5, 4.5]], armC);
-  }
-
-  if (styleKey === "range") {
     drawLowPolyPolygon(ctx, [[-5.5, -4], [-9.5, -5], [-8.5, -1.5], [-5.5, -1.5]], armC);
     drawLowPolyPolygon(ctx, [[-9.5, -5.2], [-11.5, -4.8], [-11.2, -2.2], [-9.5, -2.5]], skinColor);
   } else {
+    drawLowPolyPolygon(ctx, [[5.5, -4.5], [8.5, -4.2], [7.5, 4.5], [4.5, 4.5]], armC);
     drawLowPolyPolygon(ctx, [[-5.5, -4.5], [-8.5, -4.2], [-7.5, 4.5], [-4.5, 4.5]], shadeHex(armC, -12));
   }
 
@@ -1690,39 +1704,63 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     const bowC = wepPal.blade || "#8c5630";
     const bTrim = wepPal.trim || "#d97706";
 
-    ctx.strokeStyle = bowC;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(10.5, -16.5);
-    ctx.lineTo(13.2, -10.5);
-    ctx.lineTo(12.8, -1.2);
-    ctx.lineTo(13.5, 6.5);
-    ctx.lineTo(11.2, 13.5);
-    ctx.stroke();
+    if (isAttacking) {
+      ctx.strokeStyle = bowC;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(10.5, -16.5);
+      ctx.lineTo(13.2, -10.5);
+      ctx.lineTo(12.8, -1.2);
+      ctx.lineTo(13.5, 6.5);
+      ctx.lineTo(11.2, 13.5);
+      ctx.stroke();
 
-    ctx.fillStyle = bTrim;
-    ctx.beginPath();
-    ctx.arc(10.5, -16.5, 1.4, 0, Math.PI * 2);
-    ctx.arc(11.2, 13.5, 1.4, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillStyle = bTrim;
+      ctx.beginPath();
+      ctx.arc(10.5, -16.5, 1.4, 0, Math.PI * 2);
+      ctx.arc(11.2, 13.5, 1.4, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.moveTo(10.5, -16.5);
-    ctx.lineTo(-4.5, -3.5);
-    ctx.lineTo(11.2, 13.5);
-    ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(10.5, -16.5);
+      ctx.lineTo(-4.5, -3.5);
+      ctx.lineTo(11.2, 13.5);
+      ctx.stroke();
 
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(-4.5, -3.5);
-    ctx.lineTo(16.5, -3.5);
-    ctx.stroke();
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-4.5, -3.5);
+      ctx.lineTo(16.5, -3.5);
+      ctx.stroke();
 
-    drawLowPolyPolygon(ctx, [[16.5, -4.5], [19.5, -3.5], [16.5, -2.5]], "#94a3b8");
-    drawLowPolyPolygon(ctx, [[-4.5, -4.8], [-3.0, -3.5], [-4.5, -2.2]], "#d97706");
+      drawLowPolyPolygon(ctx, [[16.5, -4.5], [19.5, -3.5], [16.5, -2.5]], "#94a3b8", null);
+      drawLowPolyPolygon(ctx, [[-4.5, -4.8], [-3.0, -3.5], [-4.5, -2.2]], "#d97706", null);
+    } else {
+      ctx.strokeStyle = bowC;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(7.2, -11.5);
+      ctx.lineTo(10.2, -5.0);
+      ctx.lineTo(10.5, 3.0);
+      ctx.lineTo(8.0, 11.0);
+      ctx.stroke();
+
+      ctx.fillStyle = bTrim;
+      ctx.beginPath();
+      ctx.arc(7.2, -11.5, 1.3, 0, Math.PI * 2);
+      ctx.arc(8.0, 11.0, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(7.2, -11.5);
+      ctx.lineTo(8.0, 11.0);
+      ctx.stroke();
+    }
   } else if (styleKey === "melee") {
     ctx.strokeStyle = shadeHex(wepPal.blade, 30);
     ctx.lineWidth = 2.1;
@@ -1748,7 +1786,7 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   }
 
   drawLowPolyPolygon(ctx, [[-4.5, -10.5], [4.5, -10.5], [4.8, -5.5], [-4.8, -5.5]], skinColor);
-  drawLowPolyPolygon(ctx, [[-4.2, -10], [0, -10.2], [0, -5.8], [-4.4, -5.8]], shadeHex(skinColor, 15));
+  drawLowPolyPolygon(ctx, [[-4.2, -10], [0, -10.2], [0, -5.8], [-4.4, -5.8]], shadeHex(skinColor, 15), null);
 
   const hatC = armorPal ? armorPal.primary : "#2d5a27";
   drawLowPolyPolygon(ctx, [[-5.8, -9.8], [0, -15.5], [5.8, -9.8], [6.2, -8.2], [-6.2, -8.2]], hatC);
@@ -1764,64 +1802,95 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
 function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0) {
   ctx.save();
   ctx.translate(x, y + bob);
-  const s = isMain ? 1.18 : 0.94;
+  const s = isMain ? 1.24 : 0.98;
   ctx.scale(s, s);
 
   if (kind === "blorch") {
-    ctx.beginPath();
-    ctx.moveTo(-15, 6);
-    ctx.lineTo(-14, -4);
-    ctx.lineTo(-8, -14);
-    ctx.lineTo(0, -16);
-    ctx.lineTo(8, -14);
-    ctx.lineTo(14, -4);
-    ctx.lineTo(15, 6);
-    ctx.lineTo(8, 10);
-    ctx.lineTo(-8, 10);
-    ctx.closePath();
-    ctx.fillStyle = "#ea580c";
-    ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = "#431407";
-    ctx.stroke();
+    // RuneScape-style hunched ogre/goblin brute with heavy dark outlines, shoulders, horns, tusks & glowing eyes
+    const outline = "#180904";
 
-    drawLowPolyPolygon(ctx, [[-13, -1], [-7, -11], [0, -14], [-3, -2]], "#f97316");
-    drawLowPolyPolygon(ctx, [[0, -14], [8, -12], [11, -2], [2, -3]], "#c2410c");
-    drawLowPolyPolygon(ctx, [[-12, 1], [-2, -2], [-6, 6], [-12, 5]], "#b45309");
-    drawLowPolyPolygon(ctx, [[2, -3], [12, 1], [11, 6], [5, 6]], "#9a3412");
+    // Stubby armored feet
+    drawLowPolyPolygon(ctx, [[-11, 6], [-5, 6], [-4, 11], [-12, 11]], "#451a03", outline, 1.3);
+    drawLowPolyPolygon(ctx, [[5, 6], [11, 6], [12, 11], [4, 11]], "#451a03", outline, 1.3);
 
-    drawLowPolyPolygon(ctx, [[-8, -14], [-10, -19], [-4, -13]], "#7c2d12");
-    drawLowPolyPolygon(ctx, [[8, -14], [10, -19], [4, -13]], "#7c2d12");
+    // Muscular hunched arms & spiked knuckles
+    drawLowPolyPolygon(ctx, [[-14, -4], [-18, 2], [-15, 7], [-11, 3]], "#c2410c", outline, 1.3);
+    drawLowPolyPolygon(ctx, [[14, -4], [18, 2], [15, 7], [11, 3]], "#9a3412", outline, 1.3);
 
-    drawLowPolyPolygon(ctx, [[-7, -5], [-2, -3], [-3.5, -1.5]], "#fef08a");
-    drawLowPolyPolygon(ctx, [[7, -5], [2, -3], [3.5, -1.5]], "#fef08a");
+    // Broad low-poly torso silhouette
+    drawLowPolyPolygon(ctx, [
+      [-14, 5], [-15, -5], [-9, -13], [0, -15], [9, -13], [15, -5], [14, 5], [7, 8], [-7, 8]
+    ], "#ea580c", outline, 1.7);
 
-    ctx.fillStyle = "#1c1917";
-    ctx.beginPath();
-    ctx.arc(-4.5, -3.2, 1.0, 0, Math.PI * 2);
-    ctx.arc(4.5, -3.2, 1.0, 0, Math.PI * 2);
-    ctx.fill();
+    // Lit left facets & shaded right facets for crisp 3D-to-2D RuneScape beveling
+    drawLowPolyPolygon(ctx, [[-13, -3], [-8, -12], [0, -14], [-2, -2]], "#fb923c", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[0, -14], [8, -12], [13, -3], [2, -2]], "#c2410c", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[-12, -2], [-2, -2], [-5, 5], [-12, 5]], "#d97706", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[2, -2], [12, -2], [12, 5], [5, 5]], "#9a3412", outline, 0.9);
 
-    drawLowPolyPolygon(ctx, [[-4, 3], [0, 1.5], [4, 3], [0, 4.5]], "#292524");
+    // Tattered leather loincloth & bronze belt buckle
+    drawLowPolyPolygon(ctx, [[-7, 3], [7, 3], [5, 8], [-5, 8]], "#422006", outline, 1.1);
+    drawLowPolyPolygon(ctx, [[-2, 2.5], [2, 2.5], [2, 5.5], [-2, 5.5]], "#facc15", outline, 0.9);
+
+    // Swept bone horns
+    drawLowPolyPolygon(ctx, [[-8, -12], [-13, -19], [-5, -13]], "#fde68a", outline, 1.2);
+    drawLowPolyPolygon(ctx, [[8, -12], [13, -19], [5, -13]], "#fde68a", outline, 1.2);
+
+    // Heavy brow & fierce glowing eyes
+    drawLowPolyPolygon(ctx, [[-8, -7], [0, -5], [8, -7], [6, -9], [-6, -9]], "#7c2d12", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[-6.5, -6], [-2.2, -4.5], [-3.8, -3]], "#fef08a", outline, 0.8);
+    drawLowPolyPolygon(ctx, [[6.5, -6], [2.2, -4.5], [3.8, -3]], "#fef08a", outline, 0.8);
+
+    // Jutting jaw & ivory tusks
+    drawLowPolyPolygon(ctx, [[-5, 0.5], [0, -1], [5, 0.5], [3.5, 3], [-3.5, 3]], "#292524", outline, 1.0);
+    drawLowPolyPolygon(ctx, [[-4.2, 1.5], [-3, -1.2], [-2, 1.5]], "#fef9c3", outline, 0.8);
+    drawLowPolyPolygon(ctx, [[4.2, 1.5], [3, -1.2], [2, 1.5]], "#fef9c3", outline, 0.8);
   } else if (kind === "fizzik") {
-    drawLowPolyPolygon(ctx, [[-6, -2], [-2, -15], [0, -10], [3, -16], [5, -4], [0, 7]], "#f97316");
-    drawLowPolyPolygon(ctx, [[-3, -4], [0, -12], [3, -5], [0, 4]], "#fde047");
+    // Old-school RuneScape Imp / Flame Fiend silhouette with jagged crown, glowing core & sharp eyes
+    const outline = "#1c0a00";
 
-    ctx.fillStyle = "#1c1917";
-    ctx.beginPath();
-    ctx.arc(-2.5, -2, 1.2, 0, Math.PI * 2);
-    ctx.arc(2.5, -2, 1.2, 0, Math.PI * 2);
-    ctx.fill();
+    // Floating ember wisps
+    drawLowPolyPolygon(ctx, [[-9, -2], [-12, -6], [-8, -6]], "#fb923c", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[9, -2], [12, -6], [8, -6]], "#fb923c", outline, 0.9);
+
+    // Outer crimson-orange flame crown
+    drawLowPolyPolygon(ctx, [
+      [-7, 3], [-9, -5], [-4, -14], [-1, -10], [1, -17], [4, -11], [9, -5], [7, 3], [0, 9]
+    ], "#ea580c", outline, 1.5);
+
+    // Inner bright molten core
+    drawLowPolyPolygon(ctx, [
+      [-4.5, 1], [-4, -6], [0, -12], [4, -6], [4.5, 1], [0, 6]
+    ], "#facc15", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[-2, 0], [0, -7], [2, 0], [0, 3]], "#fef9c3", null);
+
+    // Angry slanted imp eyes & grin
+    drawLowPolyPolygon(ctx, [[-4.5, -3.5], [-1.5, -2.2], [-3.5, -1.2]], "#1c1917", null);
+    drawLowPolyPolygon(ctx, [[4.5, -3.5], [1.5, -2.2], [3.5, -1.2]], "#1c1917", null);
+    drawLowPolyPolygon(ctx, [[-2.5, 1], [0, 2.2], [2.5, 1], [0, 0.5]], "#431407", null);
   } else {
-    drawLowPolyPolygon(ctx, [[-10, 8], [-9, -8], [0, -13], [9, -8], [10, 8], [0, 11]], "#64748b");
-    drawLowPolyPolygon(ctx, [[-7, -6], [0, -11], [-1, -1], [-6, 5]], "#94a3b8");
-    drawLowPolyPolygon(ctx, [[0, -11], [7, -6], [6, 5], [-1, -1]], "#475569");
+    // Craggy RuneScape Rock Golem / Stone Imp with beveled granite plates & glowing rune core
+    const outline = "#0f172a";
 
-    ctx.fillStyle = "#38bdf8";
-    ctx.beginPath();
-    ctx.arc(-3.5, -2, 1.5, 0, Math.PI * 2);
-    ctx.arc(3.5, -2, 1.5, 0, Math.PI * 2);
-    ctx.fill();
+    // Heavy stone fists
+    drawLowPolyPolygon(ctx, [[-13, -2], [-16, 4], [-12, 8], [-9, 3]], "#475569", outline, 1.3);
+    drawLowPolyPolygon(ctx, [[13, -2], [16, 4], [12, 8], [9, 3]], "#334155", outline, 1.3);
+
+    // Angular granite body
+    drawLowPolyPolygon(ctx, [
+      [-11, 8], [-12, -5], [-6, -13], [0, -14], [6, -13], [12, -5], [11, 8], [0, 11]
+    ], "#64748b", outline, 1.6);
+
+    // Lit & shaded rock facets
+    drawLowPolyPolygon(ctx, [[-10, -4], [-5, -12], [0, -13], [-1, 0]], "#94a3b8", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[0, -13], [5, -12], [10, -4], [-1, 0]], "#475569", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[-9, 6], [-10, -3], [-1, 0], [-2, 9]], "#64748b", outline, 0.9);
+    drawLowPolyPolygon(ctx, [[10, -3], [9, 6], [-2, 9], [-1, 0]], "#334155", outline, 0.9);
+
+    // Glowing cyan rune eyes & chest fissure
+    drawLowPolyPolygon(ctx, [[-5.5, -5], [-2, -4], [-3, -2.5]], "#38bdf8", outline, 0.7);
+    drawLowPolyPolygon(ctx, [[5.5, -5], [2, -4], [3, -2.5]], "#38bdf8", outline, 0.7);
+    drawLowPolyPolygon(ctx, [[-2, 1], [0, -1.5], [2, 1], [0, 4.5]], "#0ea5e9", outline, 0.8);
   }
 
   ctx.restore();
@@ -1836,9 +1905,9 @@ function drawRockSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.fillStyle = "rgba(10, 10, 15, 0.45)";
   ctx.fill();
 
-  drawLowPolyPolygon(ctx, [[-18, 7], [-14, -10], [-2, -17], [13, -11], [18, 5], [4, 11]], fn.color);
-  drawLowPolyPolygon(ctx, [[-12, -8], [-2, -15], [6, -8], [-3, 1]], fn.accent);
-  drawLowPolyPolygon(ctx, [[-16, 4], [-12, -8], [-3, 1], [-11, 7]], shadeHex(fn.color, -16));
+  drawLowPolyPolygon(ctx, [[-18, 7], [-14, -10], [-2, -17], [13, -11], [18, 5], [4, 11]], fn.color, "#0f172a", 1.3);
+  drawLowPolyPolygon(ctx, [[-12, -8], [-2, -15], [6, -8], [-3, 1]], fn.accent, "#0f172a", 0.9);
+  drawLowPolyPolygon(ctx, [[-16, 4], [-12, -8], [-3, 1], [-11, 7]], shadeHex(fn.color, -16), "#0f172a", 0.9);
 
   ctx.restore();
 }
@@ -1852,10 +1921,10 @@ function drawTreeSprite(ctx, x, y, fn, inRange, isDarkWorld) {
   ctx.fillStyle = "rgba(10, 10, 15, 0.45)";
   ctx.fill();
 
-  drawLowPolyPolygon(ctx, [[-5, 14], [-3, -2], [3, -2], [5, 14]], "#543315");
+  drawLowPolyPolygon(ctx, [[-5, 14], [-3, -2], [3, -2], [5, 14]], "#543315", "#1c0a00", 1.2);
 
-  drawLowPolyPolygon(ctx, [[-18, 1], [-12, -12], [0, -22], [12, -12], [18, 1], [0, 5]], fn.canopy);
-  drawLowPolyPolygon(ctx, [[-12, -10], [0, -20], [8, -10], [-2, -4]], fn.highlight);
+  drawLowPolyPolygon(ctx, [[-18, 1], [-12, -12], [0, -22], [12, -12], [18, 1], [0, 5]], fn.canopy, "#052e16", 1.3);
+  drawLowPolyPolygon(ctx, [[-12, -10], [0, -20], [8, -10], [-2, -4]], fn.highlight, "#052e16", 0.8);
 
   ctx.restore();
 }
@@ -1863,12 +1932,15 @@ function drawTreeSprite(ctx, x, y, fn, inRange, isDarkWorld) {
 function drawArena() {
   const canvas = document.getElementById("arena-canvas");
   if (!canvas) return;
-  const ctx = canvas.getContext("2d");
+  const ctx = syncCanvasResolution(canvas, VIEW_W, VIEW_H);
+  if (!ctx) return;
+
   const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
   const camp = MAP_NODES.find(c => c.id === state.campId) || MAP_NODES[1];
   const st = stats();
   const isDarkWorld = world.id !== "map1";
   pulseTimer += 0.08;
+  if (playerAttackAnim > 0) playerAttackAnim--;
   updateMovement();
 
   ctx.save();
@@ -1949,6 +2021,9 @@ function drawArena() {
 
     ctx.font = "bold 10px sans-serif";
     ctx.textAlign = "center";
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.strokeText(fn.label, fn.x, fn.y - 31);
     ctx.fillStyle = "#f8fafc";
     ctx.fillText(fn.label, fn.x, fn.y - 31);
   });
@@ -1993,16 +2068,21 @@ function drawArena() {
       hasLegs: true,
       ringColor: "#38bdf8",
       styleKey: f.id === "ally_jayna" ? "range" : "melee",
+      isAttacking: false,
       scale: 1.24
     });
     ctx.font = "bold 9px sans-serif";
     ctx.textAlign = "center";
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.strokeText(f.name, f.x, f.y - 27);
     ctx.fillStyle = "#7dd3fc";
     ctx.fillText(f.name, f.x, f.y - 27);
   });
 
   bots.forEach(b => {
     if (b.x < camX - 80 || b.x > camX + visW + 80 || b.y < camY - 80 || b.y > camY + visH + 80) return;
+    const botEngaged = !b.isMoving && b.role?.kind === "combat" && mobs.some(m => Math.hypot(m.x - b.x, m.y - b.y) <= 165);
     drawHumanSprite(ctx, b.x, b.y, {
       hairStyle: b.hairStyle,
       hairColor: b.hairColor,
@@ -2016,13 +2096,18 @@ function drawArena() {
       ringColor: b.isMoving ? "#fde047" : null,
       bob: b.isMoving ? Math.sin(pulseTimer * 2.5) * 1.5 : 0,
       styleKey: b.role?.style || "range",
+      isAttacking: botEngaged,
       scale: 1.24
     });
 
+    const bLabel = `${b.name} (${b.isMoving ? "Moving" : b.role.label})`;
     ctx.font = "bold 9px sans-serif";
     ctx.textAlign = "center";
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.strokeText(bLabel, b.x, b.y - 27);
     ctx.fillStyle = "#e0f2fe";
-    ctx.fillText(`${b.name} (${b.isMoving ? "Moving" : b.role.label})`, b.x, b.y - 27);
+    ctx.fillText(bLabel, b.x, b.y - 27);
   });
 
   mobs.forEach((m, idx) => {
@@ -2033,34 +2118,45 @@ function drawArena() {
     const ratio = Math.max(0, Math.min(1, (m.hp ?? m.maxHp ?? camp.hp) / Math.max(1, m.maxHp || camp.hp)));
 
     ctx.beginPath();
-    ctx.ellipse(m.x, m.y + 11, 16, 7.5, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.ellipse(m.x, m.y + 12, 17, 7.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.48)";
     ctx.fill();
 
     if (isLocked || inCircle) {
       ctx.beginPath();
-      ctx.arc(m.x, m.y, 22, 0, Math.PI * 2);
+      ctx.arc(m.x, m.y, 23, 0, Math.PI * 2);
       ctx.strokeStyle = isLocked ? "#ea580c" : "rgba(250, 204, 21, 0.35)";
-      ctx.lineWidth = isLocked ? 1.8 : 1.2;
+      ctx.lineWidth = isLocked ? 2.0 : 1.2;
       ctx.stroke();
     }
 
     const mobBob = Math.sin(pulseTimer * 1.8 + idx) * 1.2;
     drawMobSprite(ctx, m.x, m.y, m.kind || (m.main ? camp.mobKind : camp.sideKind) || "blorch", m.main, mobBob);
 
-    ctx.font = "bold 9px sans-serif";
+    const mobTitle = `${m.main ? camp.mobLv : camp.sideLv} ${m.main ? camp.mobName : camp.sideMob}`;
+    ctx.font = "bold 9.5px sans-serif";
     ctx.textAlign = "center";
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.strokeText(mobTitle, m.x, m.y - 25);
     ctx.fillStyle = "#f8fafc";
-    ctx.fillText(`${m.main ? camp.mobLv : camp.sideLv} ${m.main ? camp.mobName : camp.sideMob}`, m.x, m.y - 22);
+    ctx.fillText(mobTitle, m.x, m.y - 25);
 
-    const bw = m.main ? 44 : 34;
-    ctx.fillStyle = "#0f172a";
-    ctx.fillRect(m.x - bw / 2, m.y + 9, bw, 5);
-    ctx.fillStyle = "#ef4444";
-    ctx.fillRect(m.x - bw / 2 + 1, m.y + 10, (bw - 2) * ratio, 3);
+    const bw = m.main ? 46 : 36;
+    ctx.fillStyle = "#090d16";
+    ctx.fillRect(m.x - bw / 2, m.y + 12, bw, 5.5);
+    ctx.fillStyle = "#22c55e";
+    ctx.fillRect(m.x - bw / 2 + 1, m.y + 13, (bw - 2) * ratio, 3.5);
+    if (ratio < 1) {
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(m.x - bw / 2 + 1 + (bw - 2) * ratio, m.y + 13, (bw - 2) * (1 - ratio), 3.5);
+    }
     ctx.font = "bold 8px sans-serif";
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.strokeText(`x${m.bars}`, m.x + bw / 2 + 9, m.y + 17);
     ctx.fillStyle = "#fde047";
-    ctx.fillText(`x${m.bars}`, m.x + bw / 2 + 8, m.y + 14);
+    ctx.fillText(`x${m.bars}`, m.x + bw / 2 + 9, m.y + 17);
   });
 
   for (let i = attackBeams.length - 1; i >= 0; i--) {
@@ -2081,6 +2177,9 @@ function drawArena() {
   const pBob = walkGoal ? Math.sin(pulseTimer * 2.5) * 1.5 : Math.cos(pulseTimer * 1.2) * 1.2;
   const app = state.appearance || defState().appearance;
   const eqVis = getPlayerEquipmentVisuals();
+  const isPlayerAttacking = !walkGoal && !isInTown() && (
+    playerAttackAnim > 0 || (state.task?.type === "combat" && mobsInCircle().length > 0)
+  );
   drawHumanSprite(ctx, px, py, {
     hairStyle: app.hairStyle,
     hairColor: app.hairColor,
@@ -2095,13 +2194,18 @@ function drawArena() {
     ringColor: "#f59e0b",
     bob: pBob,
     styleKey: eqVis.styleKey,
+    isAttacking: isPlayerAttacking,
     scale: 1.32
   });
 
+  const pTitle = `<${state.guild}> ${state.name}`;
   ctx.font = "bold 10px sans-serif";
   ctx.textAlign = "center";
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
+  ctx.strokeText(pTitle, px, py - 30 + pBob);
   ctx.fillStyle = "#fef08a";
-  ctx.fillText(`<${state.guild}> ${state.name}`, px, py - 30 + pBob);
+  ctx.fillText(pTitle, px, py - 30 + pBob);
 
   const hpW = 52, hpH = 6;
   const hpPct = Math.max(0, Math.min(1, playerHp / Math.max(1, st.maxHp)));
@@ -2110,6 +2214,9 @@ function drawArena() {
   ctx.fillStyle = hpPct > 0.35 ? "#22c55e" : "#ef4444";
   ctx.fillRect(px - hpW / 2 + 1, py + 25 + pBob, (hpW - 2) * hpPct, hpH - 2);
   ctx.font = "bold 8px sans-serif";
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
+  ctx.strokeText(`HP ${playerHp}/${st.maxHp}`, px, py + 39 + pBob);
   ctx.fillStyle = "#f8fafc";
   ctx.fillText(`HP ${playerHp}/${st.maxHp}`, px, py + 39 + pBob);
 
@@ -2131,6 +2238,9 @@ function drawArena() {
     const f = oreFloats[i];
     ctx.font = "bold 12px sans-serif";
     ctx.textAlign = "center";
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.strokeText(f.txt, f.x, f.y);
     ctx.fillStyle = "#fde047";
     ctx.fillText(f.txt, f.x, f.y);
     f.y -= 0.7;
@@ -2144,18 +2254,21 @@ function drawArena() {
 function drawPreviewCanvas() {
   const c = document.getElementById("preview-canvas");
   if (!c) return;
-  const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, c.width, c.height);
+  const logicalW = Number(c.getAttribute("width")) || 90;
+  const logicalH = Number(c.getAttribute("height")) || 106;
+  const ctx = syncCanvasResolution(c, logicalW, logicalH);
+  if (!ctx) return;
+  ctx.clearRect(0, 0, logicalW, logicalH);
 
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, c.height);
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, logicalH);
   bgGrad.addColorStop(0, "#fdf6e7");
   bgGrad.addColorStop(1, "#e8d5b0");
   ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillRect(0, 0, logicalW, logicalH);
 
   const app = state.appearance || defState().appearance;
   const eqVis = getPlayerEquipmentVisuals();
-  drawHumanSprite(ctx, c.width / 2, c.height / 2 + 6, {
+  drawHumanSprite(ctx, logicalW / 2, logicalH / 2 + 6, {
     hairStyle: app.hairStyle,
     hairColor: app.hairColor,
     tunicColor: app.tunicColor,
@@ -2167,6 +2280,7 @@ function drawPreviewCanvas() {
     hasLegs: eqVis.hasLegs,
     hasShield: eqVis.hasShield,
     styleKey: eqVis.styleKey,
+    isAttacking: false,
     scale: 2.35
   });
 }
@@ -2207,6 +2321,8 @@ function stepTick() {
 
       const targets = mobsInCircle();
       if (targets.length === 0) return;
+
+      playerAttackAnim = 6;
 
       if (state.style === "range" && reqCheck.ammoId && turnCount % 2 === 0) {
         state.bank[reqCheck.ammoId] = Math.max(0, (state.bank[reqCheck.ammoId] || 0) - 1);
@@ -2763,7 +2879,7 @@ function render() {
 
           <div class="parchment-card rounded-2xl p-3 space-y-1.5">
             <div class="flex justify-between text-xs font-extrabold text-amber-950">
-              <span class="capitalize">${activeCombatMeta.label} Lv.${lv}</span>
+              <span class="capitalize">${isCombatSelected ? activeCombatMeta.label : state.prof} Lv.${lv}</span>
               <span>${xpVal.toLocaleString()} / ${nextFloor.toLocaleString()} XP (${lvPct.toFixed(0)}%)</span>
             </div>
             <div class="w-full h-2.5 rounded-full bg-amber-950/15 overflow-hidden">
