@@ -15,7 +15,8 @@
     .chat-box { background: linear-gradient(180deg, rgba(247,243,235,0.95) 0%, rgba(235,228,214,0.95) 100%); color: #1e293b; border: 2px solid #b48a4a; }
     .atk-btn { background: linear-gradient(180deg, #b91c1c 0%, #7f1d1d 50%, #450a0a 100%); border: 2px solid #fde047; box-shadow: 0 0 18px rgba(253,224,71,0.25); }
     .stop-btn { background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%); border: 2px solid #fca5a5; box-shadow: 0 0 16px rgba(248,113,113,0.35); }
-    .chop-btn { background: linear-gradient(180deg, #15803d 0%, #052e16 100%); border: 2px solid #86efac; box-shadow: 0 0 14px rgba(74,222,128,0.25); }
+    .skill-btn { background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%); border: 1.5px solid #93c5fd; }
+    .pot-btn { background: linear-gradient(180deg, #047857 0%, #064e3b 100%); border: 1.5px solid #6ee7b7; }
     canvas { touch-action: none; }
   </style>
 </head>
@@ -34,7 +35,7 @@
   <div id="starter-modal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
     <div class="mmo-card rounded-2xl p-4 max-w-sm w-full space-y-3 border-amber-400/60">
       <div class="text-center">
-        <div class="text-2xl">🏹</div>
+        <div class="text-2xl">⚔️</div>
         <h2 class="text-base font-extrabold text-amber-400">Choose Starter Path</h2>
         <p class="text-[11px] text-slate-300">Equipped weapons & armor render in low-poly style on your character.</p>
       </div>
@@ -55,7 +56,7 @@
       <span class="text-lg leading-none">🎒</span><span class="mt-0.5">Inventory</span>
     </button>
     <button onclick="setTab('skills')" id="nav-skills" class="flex flex-col items-center justify-center text-slate-700/80">
-      <span class="text-lg leading-none">⛏️</span><span class="mt-0.5">Skill Tab</span>
+      <span class="text-lg leading-none">💥</span><span class="mt-0.5">2 Skills</span>
     </button>
     <button onclick="setTab('menu')" id="nav-menu" class="flex flex-col items-center justify-center text-slate-700/80">
       <span class="text-lg leading-none">☰</span><span class="mt-0.5">Menu</span>
@@ -69,12 +70,12 @@ const SOFT_LEVEL_CAP = 250;
 const MAX_CIRCLE_TARGETS = 3;
 const MAGE_ATTACK_INTERVAL_MS = 1650;
 const DEFAULT_ATTACK_INTERVAL_MS = 1000;
+const SKILL1_COOLDOWN_MS = 4500;
+const SKILL2_COOLDOWN_MS = 7500;
 const IDLE_CAP_MS = 12 * 60 * 60 * 1000;
 const IDLE_EFFICIENCY = 0.70;
 const MOB_RESPAWN_MS = 1800;
-const NODE_DEPLETE_MS = 2200;
 const CHAT_INTERVAL_MS = 18000;
-const COOK_RANGE_RADIUS = 150;
 
 const VIEW_W = 412, VIEW_H = 740;
 const MAP_GRID_SIZE = 96;
@@ -82,7 +83,6 @@ const WORLD_W = 4200, WORLD_H = 3600;
 const TILE_W = WORLD_W / MAP_GRID_SIZE;
 const TILE_H = WORLD_H / MAP_GRID_SIZE;
 const CIRCLE_RADIUS = 116;
-const NODE_RADIUS = CIRCLE_RADIUS + 34;
 
 const SAFE_SKILL_ZONES = [
   { name: "Verdant Lobby", x: 1920, y: 1860, radius: 760 },
@@ -112,6 +112,27 @@ function lvFromXp(xp, cap = SOFT_LEVEL_CAP) {
   for (let l = cap; l >= 1; l--) if (safe >= XP_CURVE[l]) return l;
   return 1;
 }
+
+const ACTIVE_SKILLS = [
+  {
+    id: "skill_1",
+    name: "Radius Cleave",
+    icon: "⚡",
+    cdMs: SKILL1_COOLDOWN_MS,
+    radius: CIRCLE_RADIUS + 20,
+    mult: 1.75,
+    desc: "Hits up to 3 mobs inside your radius for 175% damage."
+  },
+  {
+    id: "skill_2",
+    name: "Nova Burst",
+    icon: "💥",
+    cdMs: SKILL2_COOLDOWN_MS,
+    radius: CIRCLE_RADIUS + 42,
+    mult: 2.35,
+    desc: "Detonates an expanded shockwave across up to 3 nearby mobs for 235% damage."
+  }
+];
 
 const SPELL_PROFILES = {
   ember: { id: "ember", name: "Ember Bolt", shape: "bolt", core: "#fde047", primary: "#fb923c", secondary: "#ea580c", burst: "#fb923c" },
@@ -263,91 +284,66 @@ function shadeHex(hex, amt) {
 }
 
 const ITEMS = {
-  log_t1: { name: "T1 Ash Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 1, val: 6 },
-  log_t1b: { name: "T1 Willow Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 8, val: 10 },
-  log_t2: { name: "T2 Birch Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 15, val: 16 },
-  log_t2b: { name: "T2 Maple Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 24, val: 24 },
-  log_t3: { name: "T3 Ironwood Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 35, val: 36 },
-  log_t3b: { name: "T3 Cinder Oak Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 45, val: 48 },
-
-  ore_t1: { name: "T1 Rough Alloy Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 1, val: 7 },
-  ore_t1b: { name: "T1 Tin Vein Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 8, val: 11 },
-  ore_t2: { name: "T2 Dense Flux Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 15, val: 18 },
-  ore_t2b: { name: "T2 Tempered Iron Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 24, val: 26 },
-  ore_t3: { name: "T3 Cobalt Vein Ore", icon: "🔷", cat: "Resource", skillKey: "mining", reqLv: 35, val: 42 },
-  ore_t3b: { name: "T3 Pyrite Spark Ore", icon: "🔶", cat: "Resource", skillKey: "mining", reqLv: 45, val: 56 },
+  // Skill Potions
+  pot_skill_t1: { name: "Minor Skill Potion", icon: "🧪", cat: "Potion", potTier: 1, buffMs: 12000, cdReduceMs: 1800, dmgMult: 1.25, val: 35 },
+  pot_skill_t2: { name: "Greater Skill Potion", icon: "⚗️", cat: "Potion", potTier: 2, buffMs: 18000, cdReduceMs: 3200, dmgMult: 1.45, val: 85 },
 
   // Melee special upgrade bars
-  bar_t1: { name: "T1 Bronze Alloy Bar", icon: "🟧", cat: "Resource", skillKey: "smithing", reqLv: 1, val: 22 },
-  bar_t2: { name: "T2 Tempered Steel Bar", icon: "⬜", cat: "Resource", skillKey: "smithing", reqLv: 15, val: 58 },
-  bar_t3: { name: "T3 Cobalt Core Bar", icon: "🟦", cat: "Resource", skillKey: "smithing", reqLv: 35, val: 135 },
+  bar_t1: { name: "T1 Bronze Alloy Bar", icon: "🟧", cat: "Resource", val: 22 },
+  bar_t2: { name: "T2 Tempered Steel Bar", icon: "⬜", cat: "Resource", val: 58 },
+  bar_t3: { name: "T3 Cobalt Core Bar", icon: "🟦", cat: "Resource", val: 135 },
 
   // Ranged special upgrade items (struts)
-  strut_t1: { name: "T1 Seasoned Strut", icon: "🏹", cat: "Resource", skillKey: "crafting", reqLv: 1, val: 24 },
-  strut_t2: { name: "T2 Tempered Strut", icon: "🏹", cat: "Resource", skillKey: "crafting", reqLv: 15, val: 62 },
-  strut_t3: { name: "T3 Cobalt Strut", icon: "🏹", cat: "Resource", skillKey: "crafting", reqLv: 35, val: 140 },
+  strut_t1: { name: "T1 Seasoned Strut", icon: "🏹", cat: "Resource", val: 24 },
+  strut_t2: { name: "T2 Tempered Strut", icon: "🏹", cat: "Resource", val: 62 },
+  strut_t3: { name: "T3 Cobalt Strut", icon: "🏹", cat: "Resource", val: 140 },
 
   // Magic special upgrade items (conduits)
-  conduit_t1: { name: "T1 Cinder Conduit", icon: "🔮", cat: "Resource", skillKey: "mage", reqLv: 1, val: 24 },
-  conduit_t2: { name: "T2 Storm Conduit", icon: "🔮", cat: "Resource", skillKey: "mage", reqLv: 15, val: 62 },
-  conduit_t3: { name: "T3 Arcane Conduit", icon: "🔮", cat: "Resource", skillKey: "mage", reqLv: 35, val: 140 },
+  conduit_t1: { name: "T1 Cinder Conduit", icon: "🔮", cat: "Resource", val: 24 },
+  conduit_t2: { name: "T2 Storm Conduit", icon: "🔮", cat: "Resource", val: 62 },
+  conduit_t3: { name: "T3 Arcane Conduit", icon: "🔮", cat: "Resource", val: 140 },
 
-  limb_t1: { name: "T1 Ash Bow Limb", icon: "🪵", cat: "Resource", skillKey: "crafting", reqLv: 1, val: 14 },
-  limb_t2: { name: "T2 Birch Bow Limb", icon: "🪵", cat: "Resource", skillKey: "crafting", reqLv: 15, val: 34 },
-  charm_lucky: { name: "Gale Catalyst Charm", icon: "🍀", cat: "Special", skillKey: "crafting", tier: "T2", reqLv: 18, val: 180 },
+  food_t1: { name: "Cooked Minnow", icon: "🍖", cat: "Food", heal: 14, val: 14 },
+  food_t1b: { name: "Cooked Bluegill", icon: "🍖", cat: "Food", heal: 22, val: 22 },
+  food_t2: { name: "Cooked Trout", icon: "🍖", cat: "Food", heal: 34, val: 34 },
+  food_t2b: { name: "Cooked Catfish", icon: "🍖", cat: "Food", heal: 46, val: 48 },
+  food_t3: { name: "Cooked Cinder Perch", icon: "🍖", cat: "Food", heal: 62, val: 68 },
+  food_t3b: { name: "Seared Ember Pike", icon: "🍖", cat: "Food", heal: 82, val: 92 },
 
-  fish_t1: { name: "Raw Minnow", icon: "🐟", cat: "Resource", skillKey: "fishing", reqLv: 1, val: 5 },
-  fish_t1b: { name: "Raw Bluegill", icon: "🐟", cat: "Resource", skillKey: "fishing", reqLv: 7, val: 9 },
-  fish_t2: { name: "Raw River Trout", icon: "🐟", cat: "Resource", skillKey: "fishing", reqLv: 15, val: 14 },
-  fish_t2b: { name: "Raw Channel Catfish", icon: "🐡", cat: "Resource", skillKey: "fishing", reqLv: 23, val: 21 },
-  fish_t3: { name: "Raw Cinder Perch", icon: "🐠", cat: "Resource", skillKey: "fishing", reqLv: 30, val: 28 },
-  fish_t3b: { name: "Raw Ember Pike", icon: "🐠", cat: "Resource", skillKey: "fishing", reqLv: 42, val: 38 },
+  arrow_t1: { name: "T1 Bronze Arrows", icon: "➶", cat: "Ammo", ammoType: "arrow", val: 12 },
+  arrow_t2: { name: "T2 Steel Arrows", icon: "➶", cat: "Ammo", ammoType: "arrow", val: 24 },
+  rune_t1: { name: "Ember Catalyst Rune", icon: "🔥", cat: "Rune", val: 14 },
+  rune_t2: { name: "Storm Catalyst Rune", icon: "⚡", cat: "Rune", val: 26 },
+  rune_t3: { name: "Arcane Pulse Rune", icon: "🌀", cat: "Rune", val: 44 },
+  rune_frost: { name: "Frost Shard Rune", icon: "❄️", cat: "Rune", val: 34 },
 
-  burnt_food: { name: "Burnt Food", icon: "🖤", cat: "Junk", skillKey: "cooking", reqLv: 1, val: 2 },
-  food_t1: { name: "Cooked Minnow", icon: "🍖", cat: "Food", skillKey: "cooking", reqLv: 1, heal: 14, val: 14 },
-  food_t1b: { name: "Cooked Bluegill", icon: "🍖", cat: "Food", skillKey: "cooking", reqLv: 7, heal: 22, val: 22 },
-  food_t2: { name: "Cooked Trout", icon: "🍖", cat: "Food", skillKey: "cooking", reqLv: 15, heal: 34, val: 34 },
-  food_t2b: { name: "Cooked Catfish", icon: "🍖", cat: "Food", skillKey: "cooking", reqLv: 23, heal: 46, val: 48 },
-  food_t3: { name: "Cooked Cinder Perch", icon: "🍖", cat: "Food", skillKey: "cooking", reqLv: 30, heal: 62, val: 68 },
-  food_t3b: { name: "Seared Ember Pike", icon: "🍖", cat: "Food", skillKey: "cooking", reqLv: 42, heal: 82, val: 92 },
+  bow_t1: { name: "T1 Hunter Bow", icon: "🏹", cat: "Weapon", styleType: "range", ammoType: "arrow", tier: "T1", reqLv: 1, atk: 7, str: 6, val: 65 },
+  rbody_t1: { name: "T1 Leather Jerkin", icon: "🦺", cat: "Body", armorStyle: "range", tier: "T1", reqLv: 1, def: 7, atk: 5, val: 60 },
+  bow_t2: { name: "T2 Studded Longbow", icon: "🏹", cat: "Weapon", styleType: "range", ammoType: "arrow", tier: "T2", reqLv: 15, atk: 18, str: 17, val: 170 },
+  rbody_t2: { name: "T2 Studded Ranger Vest", icon: "🦺", cat: "Body", armorStyle: "range", tier: "T2", reqLv: 15, def: 18, atk: 12, val: 175 },
+  rbody_t3: { name: "T3 Blue Ranger Coat", icon: "🦺", cat: "Body", armorStyle: "range", tier: "T3", reqLv: 35, def: 36, atk: 24, val: 430 },
 
-  herb_t1: { name: "Wild Mint", icon: "🌿", cat: "Resource", skillKey: "herbalism", reqLv: 1, val: 12 },
-  herb_t2: { name: "Moonlily", icon: "🤍", cat: "Resource", skillKey: "herbalism", reqLv: 15, val: 28 },
-  arrow_t1: { name: "T1 Bronze Arrows", icon: "➶", cat: "Ammo", skillKey: "range", reqLv: 1, ammoType: "arrow", val: 12 },
-  arrow_t2: { name: "T2 Steel Arrows", icon: "➶", cat: "Ammo", skillKey: "range", reqLv: 15, ammoType: "arrow", val: 24 },
-  rune_t1: { name: "Ember Catalyst Rune", icon: "🔥", cat: "Rune", skillKey: "mage", reqLv: 1, val: 14 },
-  rune_t2: { name: "Storm Catalyst Rune", icon: "⚡", cat: "Rune", skillKey: "mage", reqLv: 15, val: 26 },
-  rune_t3: { name: "Arcane Pulse Rune", icon: "🌀", cat: "Rune", skillKey: "mage", reqLv: 30, val: 44 },
-  rune_frost: { name: "Frost Shard Rune", icon: "❄️", cat: "Rune", skillKey: "mage", reqLv: 22, val: 34 },
+  wep_t1: { name: "T1 Bronze Blade", icon: "🗡️", cat: "Weapon", styleType: "melee", tier: "T1", reqLv: 1, atk: 7, str: 7, val: 60 },
+  body_t1: { name: "T1 Bronze Platebody", icon: "👕", cat: "Body", armorStyle: "melee", tier: "T1", reqLv: 1, def: 9, str: 4, val: 65 },
+  legs_t1: { name: "T1 Bronze Platelegs", icon: "👖", cat: "Legs", armorStyle: "melee", tier: "T1", reqLv: 1, def: 7, str: 3, val: 58 },
+  shield_t1: { name: "T1 Bronze Kiteshield", icon: "🛡️", cat: "Offhand", armorStyle: "melee", tier: "T1", reqLv: 1, def: 8, val: 55 },
 
-  bow_t1: { name: "T1 Hunter Bow", icon: "🏹", cat: "Weapon", skillKey: "range", styleType: "range", ammoType: "arrow", tier: "T1", reqLv: 1, atk: 7, str: 6, val: 65 },
-  rbody_t1: { name: "T1 Leather Jerkin", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T1", reqLv: 1, def: 7, atk: 5, val: 60 },
-  bow_t2: { name: "T2 Studded Longbow", icon: "🏹", cat: "Weapon", skillKey: "range", styleType: "range", ammoType: "arrow", tier: "T2", reqLv: 15, atk: 18, str: 17, val: 170 },
-  rbody_t2: { name: "T2 Studded Ranger Vest", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T2", reqLv: 15, def: 18, atk: 12, val: 175 },
-  rbody_t3: { name: "T3 Blue Ranger Coat", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T3", reqLv: 35, def: 36, atk: 24, val: 430 },
+  wep_t2: { name: "T2 Steel Saber", icon: "⚔️", cat: "Weapon", styleType: "melee", tier: "T2", reqLv: 15, atk: 18, str: 18, val: 165 },
+  body_t2: { name: "T2 Steel Platebody", icon: "👕", cat: "Body", armorStyle: "melee", tier: "T2", reqLv: 15, def: 22, str: 12, val: 185 },
+  legs_t2: { name: "T2 Steel Platelegs", icon: "👖", cat: "Legs", armorStyle: "melee", tier: "T2", reqLv: 15, def: 17, str: 9, val: 160 },
 
-  wep_t1: { name: "T1 Bronze Blade", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T1", reqLv: 1, atk: 7, str: 7, val: 60 },
-  body_t1: { name: "T1 Bronze Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, def: 9, str: 4, val: 65 },
-  legs_t1: { name: "T1 Bronze Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, def: 7, str: 3, val: 58 },
-  shield_t1: { name: "T1 Bronze Kiteshield", icon: "🛡️", cat: "Offhand", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, def: 8, val: 55 },
+  wep_t3: { name: "T3 Cobalt Longsword", icon: "🗡️", cat: "Weapon", styleType: "melee", tier: "T3", reqLv: 35, atk: 38, str: 40, val: 420 },
+  body_t3: { name: "T3 Cobalt Platebody", icon: "👕", cat: "Body", armorStyle: "melee", tier: "T3", reqLv: 35, def: 44, str: 22, val: 460 },
+  legs_t3: { name: "T3 Cobalt Platelegs", icon: "👖", cat: "Legs", armorStyle: "melee", tier: "T3", reqLv: 35, def: 35, str: 18, val: 410 },
 
-  wep_t2: { name: "T2 Steel Saber", icon: "⚔️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T2", reqLv: 15, atk: 18, str: 18, val: 165 },
-  body_t2: { name: "T2 Steel Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T2", reqLv: 15, def: 22, str: 12, val: 185 },
-  legs_t2: { name: "T2 Steel Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T2", reqLv: 15, def: 17, str: 9, val: 160 },
+  wand_t1: { name: "T1 Ember Wand", icon: "🪄", cat: "Weapon", styleType: "mage", spellId: "ember", tier: "T1", reqLv: 1, atk: 7, str: 7, val: 65 },
+  mbody_t1: { name: "T1 Apprentice Robe", icon: "👘", cat: "Body", armorStyle: "mage", tier: "T1", reqLv: 1, def: 6, atk: 6, val: 60 },
+  staff_t2: { name: "T2 Storm Conduit Staff", icon: "🔮", cat: "Weapon", styleType: "mage", spellId: "storm", tier: "T2", reqLv: 15, atk: 18, str: 19, val: 175 },
+  mbody_t2: { name: "T2 Mystic Blue Robe", icon: "👘", cat: "Body", armorStyle: "mage", tier: "T2", reqLv: 15, def: 16, atk: 16, val: 180 },
+  mbody_t3: { name: "T3 Enchanted Violet Robe", icon: "👘", cat: "Body", armorStyle: "mage", tier: "T3", reqLv: 35, def: 32, atk: 32, val: 440 },
 
-  wep_t3: { name: "T3 Cobalt Longsword", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T3", reqLv: 35, atk: 38, str: 40, val: 420 },
-  body_t3: { name: "T3 Cobalt Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T3", reqLv: 35, def: 44, str: 22, val: 460 },
-  legs_t3: { name: "T3 Cobalt Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T3", reqLv: 35, def: 35, str: 18, val: 410 },
-
-  wand_t1: { name: "T1 Ember Wand", icon: "🪄", cat: "Weapon", skillKey: "mage", styleType: "mage", spellId: "ember", tier: "T1", reqLv: 1, atk: 7, str: 7, val: 65 },
-  mbody_t1: { name: "T1 Apprentice Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T1", reqLv: 1, def: 6, atk: 6, val: 60 },
-  staff_t2: { name: "T2 Storm Conduit Staff", icon: "🔮", cat: "Weapon", skillKey: "mage", styleType: "mage", spellId: "storm", tier: "T2", reqLv: 15, atk: 18, str: 19, val: 175 },
-  mbody_t2: { name: "T2 Mystic Blue Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T2", reqLv: 15, def: 16, atk: 16, val: 180 },
-  mbody_t3: { name: "T3 Enchanted Violet Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T3", reqLv: 35, def: 32, atk: 32, val: 440 },
-
-  rare_blade: { name: "T5 Voidfang Blade", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T5", reqLv: 50, atk: 85, str: 90, rare: true, val: 8500 },
-  rare_pet: { name: "Cinder Blorch Pet", icon: "🧡", cat: "Pet", skillKey: "hp", reqLv: 1, rare: true, val: 0 },
-  rare_relic: { name: "Ancient Cinder Core", icon: "🔥", cat: "Relic", skillKey: "crafting", reqLv: 15, rare: true, val: 1600 }
+  rare_blade: { name: "T5 Voidfang Blade", icon: "🗡️", cat: "Weapon", styleType: "melee", tier: "T5", reqLv: 50, atk: 85, str: 90, rare: true, val: 8500 },
+  rare_pet: { name: "Cinder Blorch Pet", icon: "🧡", cat: "Pet", reqLv: 1, rare: true, val: 0 }
 };
 
 const WORLDS = [
@@ -381,14 +377,14 @@ function buildSpreadTriplePack(clusterCount, mainKind, sideKind, mainLv, sideLv,
 }
 
 const MOB_CAMPS = [
-  { id: "t1_meadow", name: "T1 Meadow Camp", tier: 1, minAlive: 9, tx: 32, ty: 34, radius: 520, hp: 30, maxHit: 3, xp: 42, gold: [10, 22], mobLv: 8, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 8, 6, 30, 24, 380), drops: [{ item: "food_t1", c: 12 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "rbody_t1", c: 80 }, { item: "bow_t1", c: 90 }, { item: "arrow_t1", c: 55 }, { item: "rare_pet", c: 1200 }] },
-  { id: "t1_slayer", name: "T1 Slayer Outskirts", tier: 1, minAlive: 9, tx: 36, ty: 68, radius: 520, hp: 32, maxHit: 4, xp: 45, gold: [12, 24], mobLv: 10, pack: buildSpreadTriplePack(9, "imp", "fizzik", 10, 8, 32, 26, 380), drops: [{ item: "food_t1", c: 12 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "arrow_t1", c: 24 }, { item: "wep_t1", c: 85 }] },
-  { id: "t1_east_glade", name: "T1 Sunlit Glade", tier: 1, minAlive: 9, tx: 72, ty: 24, radius: 520, hp: 36, maxHit: 4, xp: 50, gold: [14, 28], mobLv: 12, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 13, 12, 36, 30, 380), drops: [{ item: "food_t1b", c: 14 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "shield_t1", c: 88 }] },
-  { id: "t2_ridge_north", name: "T2 Highland Ridge", tier: 2, minAlive: 9, tx: 48, ty: 16, radius: 540, hp: 62, maxHit: 7, xp: 85, gold: [24, 48], mobLv: 22, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 22, 18, 62, 50, 400), drops: [{ item: "bar_t2", c: 36 }, { item: "strut_t2", c: 36 }, { item: "conduit_t2", c: 36 }, { item: "food_t2", c: 14 }, { item: "rbody_t2", c: 95 }, { item: "bow_t2", c: 110 }] },
-  { id: "t2_south_crag", name: "T2 South Crag", tier: 2, minAlive: 9, tx: 14, ty: 66, radius: 540, hp: 66, maxHit: 8, xp: 90, gold: [26, 52], mobLv: 25, pack: buildSpreadTriplePack(9, "blorch", "imp", 25, 20, 66, 54, 400), drops: [{ item: "bar_t2", c: 36 }, { item: "strut_t2", c: 36 }, { item: "conduit_t2", c: 36 }, { item: "food_t2b", c: 15 }, { item: "wep_t2", c: 105 }] },
-  { id: "t3_outpost_north", name: "T3 Northern Outpost", tier: 3, minAlive: 9, tx: 16, ty: 15, radius: 560, hp: 98, maxHit: 11, xp: 140, gold: [45, 85], mobLv: 34, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 34, 31, 98, 82, 420), drops: [{ item: "bar_t3", c: 40 }, { item: "strut_t3", c: 40 }, { item: "conduit_t3", c: 40 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 125 }, { item: "rare_blade", c: 650 }] },
-  { id: "t3_ash_badlands", name: "T3 Ashen Badlands", tier: 3, minAlive: 9, tx: 84, ty: 56, radius: 560, hp: 106, maxHit: 12, xp: 155, gold: [50, 95], mobLv: 38, pack: buildSpreadTriplePack(9, "imp", "blorch", 38, 36, 106, 94, 420), drops: [{ item: "bar_t3", c: 40 }, { item: "strut_t3", c: 40 }, { item: "conduit_t3", c: 40 }, { item: "food_t3b", c: 16 }, { item: "wep_t3", c: 120 }, { item: "rare_blade", c: 650 }] },
-  { id: "t3_highland_crest", name: "T3 Highland Bastion", tier: 3, minAlive: 9, tx: 84, ty: 14, radius: 560, hp: 115, maxHit: 13, xp: 170, gold: [55, 105], mobLv: 42, pack: buildSpreadTriplePack(9, "blorch", "imp", 42, 39, 115, 98, 420), drops: [{ item: "bar_t3", c: 38 }, { item: "strut_t3", c: 38 }, { item: "conduit_t3", c: 38 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 115 }, { item: "rare_blade", c: 550 }] }
+  { id: "t1_meadow", name: "T1 Meadow Camp", tier: 1, minAlive: 9, tx: 32, ty: 34, radius: 520, hp: 30, maxHit: 3, xp: 42, gold: [10, 22], mobLv: 8, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 8, 6, 30, 24, 380), drops: [{ item: "food_t1", c: 12 }, { item: "pot_skill_t1", c: 18 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "rbody_t1", c: 80 }, { item: "bow_t1", c: 90 }, { item: "arrow_t1", c: 55 }, { item: "rare_pet", c: 1200 }] },
+  { id: "t1_slayer", name: "T1 Slayer Outskirts", tier: 1, minAlive: 9, tx: 36, ty: 68, radius: 520, hp: 32, maxHit: 4, xp: 45, gold: [12, 24], mobLv: 10, pack: buildSpreadTriplePack(9, "imp", "fizzik", 10, 8, 32, 26, 380), drops: [{ item: "food_t1", c: 12 }, { item: "pot_skill_t1", c: 18 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "arrow_t1", c: 24 }, { item: "wep_t1", c: 85 }] },
+  { id: "t1_east_glade", name: "T1 Sunlit Glade", tier: 1, minAlive: 9, tx: 72, ty: 24, radius: 520, hp: 36, maxHit: 4, xp: 50, gold: [14, 28], mobLv: 12, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 13, 12, 36, 30, 380), drops: [{ item: "food_t1b", c: 14 }, { item: "pot_skill_t1", c: 18 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "shield_t1", c: 88 }] },
+  { id: "t2_ridge_north", name: "T2 Highland Ridge", tier: 2, minAlive: 9, tx: 48, ty: 16, radius: 540, hp: 62, maxHit: 7, xp: 85, gold: [24, 48], mobLv: 22, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 22, 18, 62, 50, 400), drops: [{ item: "pot_skill_t2", c: 22 }, { item: "bar_t2", c: 36 }, { item: "strut_t2", c: 36 }, { item: "conduit_t2", c: 36 }, { item: "food_t2", c: 14 }, { item: "rbody_t2", c: 95 }, { item: "bow_t2", c: 110 }] },
+  { id: "t2_south_crag", name: "T2 South Crag", tier: 2, minAlive: 9, tx: 14, ty: 66, radius: 540, hp: 66, maxHit: 8, xp: 90, gold: [26, 52], mobLv: 25, pack: buildSpreadTriplePack(9, "blorch", "imp", 25, 20, 66, 54, 400), drops: [{ item: "pot_skill_t2", c: 22 }, { item: "bar_t2", c: 36 }, { item: "strut_t2", c: 36 }, { item: "conduit_t2", c: 36 }, { item: "food_t2b", c: 15 }, { item: "wep_t2", c: 105 }] },
+  { id: "t3_outpost_north", name: "T3 Northern Outpost", tier: 3, minAlive: 9, tx: 16, ty: 15, radius: 560, hp: 98, maxHit: 11, xp: 140, gold: [45, 85], mobLv: 34, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 34, 31, 98, 82, 420), drops: [{ item: "pot_skill_t2", c: 20 }, { item: "bar_t3", c: 40 }, { item: "strut_t3", c: 40 }, { item: "conduit_t3", c: 40 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 125 }, { item: "rare_blade", c: 650 }] },
+  { id: "t3_ash_badlands", name: "T3 Ashen Badlands", tier: 3, minAlive: 9, tx: 84, ty: 56, radius: 560, hp: 106, maxHit: 12, xp: 155, gold: [50, 95], mobLv: 38, pack: buildSpreadTriplePack(9, "imp", "blorch", 38, 36, 106, 94, 420), drops: [{ item: "pot_skill_t2", c: 20 }, { item: "bar_t3", c: 40 }, { item: "strut_t3", c: 40 }, { item: "conduit_t3", c: 40 }, { item: "food_t3b", c: 16 }, { item: "wep_t3", c: 120 }, { item: "rare_blade", c: 650 }] },
+  { id: "t3_highland_crest", name: "T3 Highland Bastion", tier: 3, minAlive: 9, tx: 84, ty: 14, radius: 560, hp: 115, maxHit: 13, xp: 170, gold: [55, 105], mobLv: 42, pack: buildSpreadTriplePack(9, "blorch", "imp", 42, 39, 115, 98, 420), drops: [{ item: "pot_skill_t2", c: 20 }, { item: "bar_t3", c: 38 }, { item: "strut_t3", c: 38 }, { item: "conduit_t3", c: 38 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 115 }, { item: "rare_blade", c: 550 }] }
 ];
 
 const MAP_NODES = [
@@ -396,113 +392,16 @@ const MAP_NODES = [
   ...MOB_CAMPS.map(c => ({ id: c.id, name: c.name, tier: c.tier, minAlive: c.minAlive, hp: c.hp, maxHit: c.maxHit, xp: c.xp, gold: c.gold, mobLv: c.mobLv, drops: c.drops }))
 ];
 
-const PROFESSIONS = {
-  mining: [
-    { id: "m1a", name: "Rough Alloy Vein", tier: "T1", lv: 1, xp: 28, ms: 2400, minYield: 1, maxYield: 5, out: "ore_t1", q: 1 },
-    { id: "m1b", name: "Tin Vein Node", tier: "T1", lv: 8, xp: 42, ms: 2400, minYield: 1, maxYield: 5, out: "ore_t1b", q: 1 },
-    { id: "m2a", name: "Dense Flux Vein", tier: "T2", lv: 15, xp: 68, ms: 3000, minYield: 1, maxYield: 5, out: "ore_t2", q: 1 },
-    { id: "m2b", name: "Tempered Iron Node", tier: "T2", lv: 24, xp: 98, ms: 3000, minYield: 1, maxYield: 5, out: "ore_t2b", q: 1 },
-    { id: "m3a", name: "Cobalt Vein", tier: "T3", lv: 35, xp: 155, ms: 3600, minYield: 2, maxYield: 5, out: "ore_t3", q: 1 },
-    { id: "m3b", name: "Pyrite Spark Node", tier: "T3", lv: 45, xp: 195, ms: 3600, minYield: 2, maxYield: 5, out: "ore_t3b", q: 1, rare: { id: "rare_relic", c: 450 } }
-  ],
-  woodcutting: [
-    { id: "w1a", name: "Ash Tree", tier: "T1", lv: 1, xp: 26, ms: 2400, minYield: 1, maxYield: 5, out: "log_t1", q: 1 },
-    { id: "w1b", name: "Willow Tree", tier: "T1", lv: 8, xp: 40, ms: 2400, minYield: 1, maxYield: 5, out: "log_t1b", q: 1 },
-    { id: "w2a", name: "Birch Tree", tier: "T2", lv: 15, xp: 65, ms: 3000, minYield: 1, maxYield: 5, out: "log_t2", q: 1 },
-    { id: "w2b", name: "Maple Tree", tier: "T2", lv: 24, xp: 95, ms: 3000, minYield: 1, maxYield: 5, out: "log_t2b", q: 1 },
-    { id: "w3a", name: "Ironwood Tree", tier: "T3", lv: 35, xp: 150, ms: 3600, minYield: 2, maxYield: 5, out: "log_t3", q: 1 },
-    { id: "w3b", name: "Cinder Oak Tree", tier: "T3", lv: 45, xp: 190, ms: 3600, minYield: 2, maxYield: 5, out: "log_t3b", q: 1, rare: { id: "rare_relic", c: 450 } }
-  ],
-  fishing: [
-    { id: "f1a", name: "Net Minnows (+14 HP)", tier: "T1", lv: 1, xp: 24, ms: 2400, minYield: 1, maxYield: 5, out: "fish_t1", q: 1 },
-    { id: "f1b", name: "Hook Bluegill (+22 HP)", tier: "T1", lv: 7, xp: 38, ms: 2400, minYield: 1, maxYield: 5, out: "fish_t1b", q: 1 },
-    { id: "f2a", name: "Catch River Trout (+34 HP)", tier: "T2", lv: 15, xp: 62, ms: 3000, minYield: 1, maxYield: 5, out: "fish_t2", q: 1 },
-    { id: "f2b", name: "Reel Channel Catfish (+46 HP)", tier: "T2", lv: 23, xp: 92, ms: 3000, minYield: 2, maxYield: 5, out: "fish_t2b", q: 1 },
-    { id: "f3a", name: "Land Cinder Perch (+62 HP)", tier: "T3", lv: 30, xp: 125, ms: 3600, minYield: 2, maxYield: 5, out: "fish_t3", q: 1 },
-    { id: "f3b", name: "Spear Ember Pike (+82 HP)", tier: "T3", lv: 42, xp: 175, ms: 3600, minYield: 2, maxYield: 5, out: "fish_t3b", q: 1 }
-  ],
-  cooking: [
-    { id: "c1a", name: "Cook Minnow → +14 HP", tier: "T1", lv: 1, xp: 32, ms: 2100, req: { fish_t1: 1 }, out: "food_t1", q: 1 },
-    { id: "c1b", name: "Cook Bluegill → +22 HP", tier: "T1", lv: 7, xp: 46, ms: 2400, req: { fish_t1b: 1 }, out: "food_t1b", q: 1 },
-    { id: "c2a", name: "Cook Trout → +34 HP", tier: "T2", lv: 15, xp: 75, ms: 2800, req: { fish_t2: 1 }, out: "food_t2", q: 1 },
-    { id: "c2b", name: "Cook Catfish → +46 HP", tier: "T2", lv: 23, xp: 105, ms: 3100, req: { fish_t2b: 1 }, out: "food_t2b", q: 1 },
-    { id: "c3a", name: "Cook Cinder Perch → +62 HP", tier: "T3", lv: 30, xp: 140, ms: 3400, req: { fish_t3: 1 }, out: "food_t3", q: 1 },
-    { id: "c3b", name: "Sear Ember Pike → +82 HP", tier: "T3", lv: 42, xp: 195, ms: 3700, req: { fish_t3b: 1 }, out: "food_t3b", q: 1 }
-  ],
-  smithing: [
-    { id: "s1", cat: "Smelting", name: "Smelt Bronze Alloy Bar (2x Rough Alloy Ore)", tier: "T1", lv: 1, xp: 32, ms: 2700, req: { ore_t1: 2 }, out: "bar_t1", q: 1 },
-    { id: "s2", cat: "Smelting", name: "Smelt Tempered Steel Bar (2x Dense Flux Ore)", tier: "T2", lv: 15, xp: 78, ms: 3600, req: { ore_t2: 2 }, out: "bar_t2", q: 1 },
-    { id: "s2c", cat: "Smelting", name: "Smelt Cobalt Core Bar (2x Cobalt Vein Ore)", tier: "T3", lv: 35, xp: 145, ms: 4200, req: { ore_t3: 2 }, out: "bar_t3", q: 1 },
-    { id: "s3", cat: "Weapons", name: "Forge T1 Bronze Blade (2x Bronze Alloy Bar)", tier: "T1", lv: 1, xp: 55, ms: 3200, req: { bar_t1: 2 }, out: "wep_t1", q: 1 },
-    { id: "s4", cat: "Armor", name: "Forge T1 Bronze Platebody (3x Bronze Alloy Bar)", tier: "T1", lv: 1, xp: 72, ms: 3600, req: { bar_t1: 3 }, out: "body_t1", q: 1 },
-    { id: "s4b", cat: "Armor", name: "Forge T1 Bronze Platelegs (2x Bronze Alloy Bar)", tier: "T1", lv: 1, xp: 62, ms: 3300, req: { bar_t1: 2 }, out: "legs_t1", q: 1 },
-    { id: "s5", cat: "Armor", name: "Forge T2 Steel Platebody (3x Tempered Steel Bar)", tier: "T2", lv: 15, xp: 130, ms: 4000, req: { bar_t2: 3 }, out: "body_t2", q: 1 },
-    { id: "s6", cat: "Armor", name: "Forge T3 Cobalt Platebody (3x Cobalt Core Bar)", tier: "T3", lv: 35, xp: 240, ms: 4600, req: { bar_t3: 3 }, out: "body_t3", q: 1 }
-  ],
-  crafting: [
-    { id: "cr1", cat: "Tools", name: "Craft T1 Ash Bow Limb (2x Ash Log)", tier: "T1", lv: 1, xp: 30, ms: 2400, req: { log_t1: 2 }, out: "limb_t1", q: 1 },
-    { id: "cr1s", cat: "Tools", name: "Craft T1 Seasoned Strut (2x Ash Log + 1x Rough Alloy Ore)", tier: "T1", lv: 1, xp: 36, ms: 2600, req: { log_t1: 2, ore_t1: 1 }, out: "strut_t1", q: 1 },
-    { id: "cr2", cat: "Ammo", name: "Craft 15x T1 Bronze Arrows (1x Limb + 1x Bronze Alloy Bar)", tier: "T1", lv: 3, xp: 44, ms: 2600, req: { limb_t1: 1, bar_t1: 1 }, out: "arrow_t1", q: 15 },
-    { id: "cr3", cat: "Armor", name: "Craft T1 Leather Jerkin (2x Ash Log + 1x Seasoned Strut)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, strut_t1: 1 }, out: "rbody_t1", q: 1 },
-    { id: "cr4", cat: "Armor", name: "Craft T1 Apprentice Robe (2x Ash Log + 1x Wild Mint)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, herb_t1: 1 }, out: "mbody_t1", q: 1 },
-    { id: "cr5", cat: "Tools", name: "Craft T2 Birch Bow Limb (2x Birch Log)", tier: "T2", lv: 15, xp: 74, ms: 3200, req: { log_t2: 2 }, out: "limb_t2", q: 1 },
-    { id: "cr6", cat: "Misc", name: "Craft Gale Catalyst Charm (2x Tempered Steel Bar + 1x Moonlily)", tier: "T2", lv: 18, xp: 96, ms: 3500, req: { bar_t2: 2, herb_t2: 1 }, out: "charm_lucky", q: 1, rare: { id: "rare_relic", c: 450 } }
-  ],
-  herbalism: [
-    { id: "h1", name: "Wild Mint", tier: "T1", lv: 1, xp: 26, ms: 2500, out: "herb_t1", q: 1 },
-    { id: "h2", name: "Moonlily", tier: "T2", lv: 15, xp: 68, ms: 3400, out: "herb_t2", q: 1, rare: { id: "rare_relic", c: 450 } }
-  ]
-};
-
-const CRAFT_CATEGORY_TABS = ["All", "Smelting", "Weapons", "Armor", "Tools", "Ammo", "Misc"];
-
 const TOWN_BUILDING = { x: 1740, y: 1860, w: 720, h: 520 };
 const TOWN_LOBBY = { x: 2450, y: 1860, w: 300, h: 520 };
-const COOKING_ROOM = { x: 1040, y: 1860, w: 340, h: 440 };
-const COOKING_RANGE = { x: 1015, y: 1805, w: 96, h: 66 };
-
 const TOWN_STATIONS = [
   { id: "banker", name: "Bank Chest", roleLabel: "Local Map Bank", icon: "🏦", x: 1580, y: 1765, action: "bank" },
-  { id: "market_clerk", name: "Merchant", roleLabel: "Map 1 General Market", icon: "⚖️", x: 1900, y: 1765, action: "market" },
-  { id: "cook_range", name: "Cooking Range", roleLabel: "Kitchen Range", icon: "🍳", x: 1015, y: 1805, action: "cook" }
+  { id: "market_clerk", name: "Merchant", roleLabel: "Map 1 General Market", icon: "⚖️", x: 1900, y: 1765, action: "market" }
 ];
-
 const MAP_PORTALS = [
   { id: "portal_worlds", name: "World Portal", worldOneId: "map1", destWorldId: "map2", altWorldId: "map3", color: "#a855f7", x: 2210, y: 2040 }
 ];
-
 const WATER_POND = { x: 3110, y: 2735, rx: 320, ry: 220 };
-
-function rollNodeHarvests(prof, actionId) {
-  const act = PROFESSIONS[prof]?.find(a => a.id === actionId);
-  const minH = Math.max(1, act?.minYield || 1);
-  const maxH = Math.max(minH, act?.maxYield || 5);
-  return minH + Math.floor(Math.random() * (maxH - minH + 1));
-}
-
-const FIELD_NODES = [
-  { x: 640, y: 2660, kind: "ore", tier: "T1", label: "T1 Rough Alloy Ore", color: "#94a3b8", accent: "#cbd5e1", prof: "mining", actionId: "m1a", hitsLeft: rollNodeHarvests("mining", "m1a"), depletedMs: 0 },
-  { x: 750, y: 2610, kind: "ore", tier: "T1", label: "T1 Rough Alloy Ore", color: "#94a3b8", accent: "#cbd5e1", prof: "mining", actionId: "m1a", hitsLeft: rollNodeHarvests("mining", "m1a"), depletedMs: 0 },
-  { x: 930, y: 2710, kind: "ore", tier: "T1", label: "T1 Tin Vein Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b", hitsLeft: rollNodeHarvests("mining", "m1b"), depletedMs: 0 },
-  { x: 1150, y: 2560, kind: "ore", tier: "T1", label: "T1 Tin Vein Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b", hitsLeft: rollNodeHarvests("mining", "m1b"), depletedMs: 0 },
-  { x: 750, y: 2940, kind: "ore", tier: "T2", label: "T2 Dense Flux Ore", color: "#64748b", accent: "#cbd5e1", prof: "mining", actionId: "m2a", hitsLeft: rollNodeHarvests("mining", "m2a"), depletedMs: 0 },
-  { x: 1120, y: 2960, kind: "ore", tier: "T2", label: "T2 Tempered Iron", color: "#78716c", accent: "#e7e5e4", prof: "mining", actionId: "m2b", hitsLeft: rollNodeHarvests("mining", "m2b"), depletedMs: 0 },
-  { x: 1440, y: 2740, kind: "ore", tier: "T3", label: "T3 Cobalt Vein Ore", color: "#2563eb", accent: "#93c5fd", prof: "mining", actionId: "m3a", hitsLeft: rollNodeHarvests("mining", "m3a"), depletedMs: 0 },
-  { x: 1550, y: 2960, kind: "ore", tier: "T3", label: "T3 Pyrite Spark Ore", color: "#d97706", accent: "#fde68a", prof: "mining", actionId: "m3b", hitsLeft: rollNodeHarvests("mining", "m3b"), depletedMs: 0 },
-
-  { x: 3040, y: 650, kind: "tree", tier: "T1", label: "T1 Ash Tree", canopy: "#16a34a", highlight: "#86efac", prof: "woodcutting", actionId: "w1a", hitsLeft: rollNodeHarvests("woodcutting", "w1a"), depletedMs: 0 },
-  { x: 3320, y: 710, kind: "tree", tier: "T1", label: "T1 Willow Tree", canopy: "#22c55e", highlight: "#bbf7d0", prof: "woodcutting", actionId: "w1b", hitsLeft: rollNodeHarvests("woodcutting", "w1b"), depletedMs: 0 },
-  { x: 3090, y: 940, kind: "tree", tier: "T2", label: "T2 Birch Tree", canopy: "#15803d", highlight: "#4ade80", prof: "woodcutting", actionId: "w2a", hitsLeft: rollNodeHarvests("woodcutting", "w2a"), depletedMs: 0 },
-  { x: 3380, y: 990, kind: "tree", tier: "T2", label: "T2 Maple Tree", canopy: "#65a30d", highlight: "#d9f99d", prof: "woodcutting", actionId: "w2b", hitsLeft: rollNodeHarvests("woodcutting", "w2b"), depletedMs: 0 },
-  { x: 3630, y: 740, kind: "tree", tier: "T3", label: "T3 Ironwood", canopy: "#0d9488", highlight: "#99f6e4", prof: "woodcutting", actionId: "w3a", hitsLeft: rollNodeHarvests("woodcutting", "w3a"), depletedMs: 0 },
-  { x: 3670, y: 1040, kind: "tree", tier: "T3", label: "T3 Cinder Oak", canopy: "#ca8a04", highlight: "#fef08a", prof: "woodcutting", actionId: "w3b", hitsLeft: rollNodeHarvests("woodcutting", "w3b"), depletedMs: 0 },
-
-  { x: 2820, y: 2720, bankX: 2740, bankY: 2720, kind: "fish", tier: "T1", label: "Minnow Shoal", color: "#0284c7", accent: "#7dd3fc", prof: "fishing", actionId: "f1a", hitsLeft: rollNodeHarvests("fishing", "f1a"), depletedMs: 0 },
-  { x: 3110, y: 2545, bankX: 3110, bankY: 2475, kind: "fish", tier: "T1", label: "Bluegill Pool", color: "#0369a1", accent: "#bae6fd", prof: "fishing", actionId: "f1b", hitsLeft: rollNodeHarvests("fishing", "f1b"), depletedMs: 0 },
-  { x: 3110, y: 2925, bankX: 3110, bankY: 2995, kind: "fish", tier: "T2", label: "Trout Eddy", color: "#0d9488", accent: "#99f6e4", prof: "fishing", actionId: "f2a", hitsLeft: rollNodeHarvests("fishing", "f2a"), depletedMs: 0 },
-  { x: 3385, y: 2735, bankX: 3460, bankY: 2735, kind: "fish", tier: "T3", label: "Cinder Perch Pool", color: "#1d4ed8", accent: "#93c5fd", prof: "fishing", actionId: "f3a", hitsLeft: rollNodeHarvests("fishing", "f3a"), depletedMs: 0 }
-];
-
 const HILL_TERRACES = [
   { x: 740, y: 580, rx: 430, ry: 250, tilt: -0.14 },
   { x: 2660, y: 520, rx: 460, ry: 265, tilt: 0.12 },
@@ -511,10 +410,10 @@ const HILL_TERRACES = [
 ];
 
 const MARKET_LISTINGS = [
+  { id: "mk_pot1", seller: "Alchemist", itemId: "pot_skill_t1", qty: 5, price: 140, note: "Skill Potion: boosts radius skills & trims cooldowns" },
+  { id: "mk_pot2", seller: "Alchemist", itemId: "pot_skill_t2", qty: 3, price: 240, note: "Greater Skill Potion: +45% skill dmg & longer buff" },
   { id: "mk1", seller: "IronCooker", itemId: "food_t1", qty: 10, price: 110, note: "+14 HP meals for Tier 1 runs" },
   { id: "mk2", seller: "RangerForge", itemId: "rbody_t1", qty: 1, price: 80, note: "Visible T1 Leather Jerkin" },
-  { id: "mk3", seller: "RangerForge", itemId: "rbody_t2", qty: 1, price: 210, note: "Visible T2 Studded Ranger Vest" },
-  { id: "mk4", seller: "RangerForge", itemId: "rbody_t3", qty: 1, price: 490, note: "Visible T3 Blue Ranger Coat" },
   { id: "mk5", seller: "BowyerMaster", itemId: "bow_t2", qty: 1, price: 280, note: "Tempered T2 Studded Longbow" },
   { id: "mk6", seller: "ForgeMaster", itemId: "body_t1", qty: 1, price: 85, note: "Visible T1 Bronze Platebody" },
   { id: "mk7", seller: "ForgeMaster", itemId: "legs_t1", qty: 1, price: 75, note: "Visible T1 Bronze Platelegs" },
@@ -522,18 +421,17 @@ const MARKET_LISTINGS = [
 ];
 
 const QUESTS = [
-  { id: "q1", title: "Frontier Patrol", desc: "Defeat 10 enemies on Map 1 (Tiers 1–3).", ok: s => s.totalKills >= 10, rew: "+200g & T1 Leather Jerkin", claim: s => { s.gold += 200; addLoot("rbody_t1", 1); } },
-  { id: "q2", title: "Smelter's Path", desc: "Smelt 5 T1 Bronze Alloy Bars.", ok: s => (s.bank.bar_t1 || 0) >= 5, rew: "+400g & T1 Hunter Bow", claim: s => { s.gold += 400; addLoot("bow_t1", 1); } }
+  { id: "q1", title: "Frontier Patrol", desc: "Defeat 10 enemies on Map 1 (Tiers 1–3).", ok: s => s.totalKills >= 10, rew: "+200g & 5x Minor Skill Potions", claim: s => { s.gold += 200; addLoot("pot_skill_t1", 5); } },
+  { id: "q2", title: "Radius Cleaver", desc: "Defeat 25 enemies using your 2 combat skills & pots.", ok: s => s.totalKills >= 25, rew: "+400g & T1 Hunter Bow", claim: s => { s.gold += 400; addLoot("bow_t1", 1); } }
 ];
 
 const LIVE_CHAT_POOL = [
-  { ch: "World", who: "Oakley · Lv 34", msg: "chopped ash & willow logs—banked for fletching." },
-  { ch: "Trade", who: "ForgeMaster · Lv 62", msg: "smelting bronze & steel alloy bars at the forge." },
-  { ch: "World", who: "MossAngler · Lv 27", msg: "fishing along the pond bank for bluegill and trout." },
-  { ch: "Slayer", who: "Vanguard · Lv 53", msg: "clearing spread mob packs near the outskirts." }
+  { ch: "World", who: "Oakley · Lv 34", msg: "popping skill pots on 3-mob packs for fast radius cleaves." },
+  { ch: "Trade", who: "ForgeMaster · Lv 62", msg: "grinding T1 bars, struts & conduits for +1 forge attempts." },
+  { ch: "Slayer", who: "Vanguard · Lv 53", msg: "nova burst hits up to 3 mobs inside the circle—clean grind." }
 ];
 
-const SKILL_RANK_KEYS = ["range", "atk", "hp", "def", "mage", "mining", "woodcutting", "fishing", "cooking", "smithing", "crafting", "herbalism"];
+const COMBAT_RANK_KEYS = ["range", "atk", "hp", "def", "mage"];
 
 const defState = () => ({
   name: "WavyJaVy",
@@ -542,11 +440,8 @@ const defState = () => ({
   totalKills: 35,
   starterDone: false,
   style: "melee",
-  trainDef: false,
   worldId: "map1",
   campId: "t1_meadow",
-  prof: "mining",
-  craftCat: "All",
   boardSort: "totalXp",
   showXp: true,
   menuSection: "quests",
@@ -558,29 +453,26 @@ const defState = () => ({
   chatClockMs: 0,
   chatCursor: 0,
   appearance: { hairStyle: "short", hairColor: "#7c3f1d", tunicColor: "#2d5a27", skinColor: "#eab693", cloak: true },
-  skills: { woodcutting: 1200, mining: 2200, smithing: 150, crafting: 180, fishing: 320, cooking: 240, herbalism: 110, hp: XP_CURVE[26], atk: XP_CURVE[12], def: XP_CURVE[10], range: XP_CURVE[42], mage: XP_CURVE[14] },
-  bank: { food_t1: 45, fish_t1: 16, ore_t1: 14, log_t1: 12, bar_t1: 15, strut_t1: 15, conduit_t1: 15, arrow_t1: 240, rune_t1: 80 },
-  mapBanks: { map1: { bar_t1: 12, log_t1: 20, ore_t1: 18 }, map2: {}, map3: {} },
+  skills: { hp: XP_CURVE[26], atk: XP_CURVE[12], def: XP_CURVE[10], range: XP_CURVE[42], mage: XP_CURVE[14] },
+  bank: { food_t1: 45, bar_t1: 15, strut_t1: 15, conduit_t1: 15, pot_skill_t1: 12, pot_skill_t2: 5, arrow_t1: 240, rune_t1: 80 },
+  mapBanks: { map1: { bar_t1: 12, pot_skill_t1: 6 }, map2: {}, map3: {} },
   gearBag: [],
   equipped: { Helm: null, Body: null, Legs: null, Weapon: null, Offhand: null, Necklace: null, Ring: null, Bracelet: null },
-  colLog: {},
   questsDone: [],
   party: [],
   friends: [],
   chat: [
-    { ch: "World", who: "<OLD> SilentMayhem · Lv 115", msg: "wts t1 wave t2 ember and t2 wilds 2.5k for all." },
-    { ch: "World", who: "Warrior · Lv 29", msg: "anyone cooking fish or listing ore on market?" }
+    { ch: "World", who: "<OLD> SilentMayhem · Lv 115", msg: "2 active radius skills + skill pots make clearing 3-mob pulls way smoother." },
+    { ch: "World", who: "Warrior · Lv 29", msg: "anyone stocking skill potions or forging T1 gear?" }
   ],
   task: null
 });
 
 function createInitialBots() {
   const names = [
-    "AshVanguard", "BrambleFletcher", "CinderMage", "DuskRanger", "EmberSmith",
-    "FlintMiner", "GaleArcher", "HearthCook", "IronBrawler", "JadeGatherer",
-    "KestrelBolt", "LoomCrafter", "MossAngler", "NetherHex", "OakhavenAxe",
-    "PyreStriker", "QuiverScout", "RimeWeaver", "SableBlade", "TideFisher",
-    "UmberOre", "ValeSpells", "WardenGuard", "XylarBow", "YewWoodsman"
+    "AshVanguard", "CinderMage", "DuskRanger", "EmberSmith", "GaleArcher",
+    "IronBrawler", "KestrelBolt", "NetherHex", "PyreStriker", "QuiverScout",
+    "RimeWeaver", "SableBlade", "ValeSpells", "WardenGuard", "XylarBow"
   ];
   const m1 = tileToWorld(32, 34);
   const s1 = tileToWorld(36, 68);
@@ -588,23 +480,16 @@ function createInitialBots() {
   const roles = [
     { kind: "combat", style: "range", label: "Range", homeX: m1.x, homeY: m1.y },
     { kind: "combat", style: "melee", label: "Melee", homeX: s1.x, homeY: s1.y },
-    { kind: "combat", style: "mage", label: "Magic", homeX: e1.x, homeY: e1.y },
-    { kind: "skill", skill: "mining", label: "Mining", homeX: 960, homeY: 2740 },
-    { kind: "skill", skill: "woodcutting", label: "Woodcutting", homeX: 3250, homeY: 820 },
-    { kind: "skill", skill: "fishing", label: "Fishing", homeX: 2760, homeY: 2720 }
+    { kind: "combat", style: "mage", label: "Magic", homeX: e1.x, homeY: e1.y }
   ];
-  const tiers = ["T1", "T2", "T3", "T1", "T2"];
+  const tiers = ["T1", "T2", "T3"];
   return names.map((name, i) => {
     const role = roles[i % roles.length];
     const baseXp = 180 + ((i * 97) % 1400);
     const angle = (i / names.length) * Math.PI * 2;
     const radius = 85 + ((i * 31) % 160);
-    let x = Math.max(150, Math.min(WORLD_W - 150, role.homeX + Math.cos(angle) * radius));
-    let y = Math.max(150, Math.min(WORLD_H - 150, role.homeY + Math.sin(angle) * radius));
-    if (role.skill === "fishing") {
-      const p = keepOutsideWaterPond(x, y, 24);
-      x = p.x; y = p.y;
-    }
+    const x = Math.max(150, Math.min(WORLD_W - 150, role.homeX + Math.cos(angle) * radius));
+    const y = Math.max(150, Math.min(WORLD_H - 150, role.homeY + Math.sin(angle) * radius));
     return {
       id: "bot_" + (i + 1),
       name,
@@ -614,25 +499,17 @@ function createInitialBots() {
       tunicColor: TUNIC_COLORS[i % TUNIC_COLORS.length].id,
       skinColor: SKIN_TONES[i % SKIN_TONES.length].id,
       cloak: i % 3 === 0,
-      armorTier: role.kind === "combat" ? tiers[i % tiers.length] : null,
-      armorStyle: role.style || "range",
+      armorTier: tiers[i % tiers.length],
+      armorStyle: role.style,
       x, y, goalX: x, goalY: y,
       isMoving: false,
       taskMs: 9000 + ((i * 1700) % 7000),
       moveAngle: angle,
       gold: 120 + i * 28,
       kills: i * 3,
-      supplies: 30,
       bag: {},
       gearBag: [],
       skills: {
-        woodcutting: (i * 35) % 900,
-        mining: (i * 42) % 950,
-        smithing: (i * 25) % 600,
-        crafting: (i * 38) % 850,
-        fishing: (i * 30) % 750,
-        cooking: (i * 28) % 700,
-        herbalism: (i * 22) % 650,
         hp: XP_CURVE[5] + ((i * 55) % 1200),
         atk: role.style === "melee" ? baseXp : (i * 20) % 500,
         def: (i * 18) % 450,
@@ -652,17 +529,12 @@ function getItemSkillKey(item) {
 }
 
 function getSkillLabel(key) {
-  const labels = {
-    atk: "Attack", range: "Range", mage: "Magic", def: "Defense", hp: "HP",
-    mining: "Mining", woodcutting: "Woodcutting", fishing: "Fishing",
-    cooking: "Cooking", smithing: "Smithing", crafting: "Crafting", herbalism: "Herbalism"
-  };
+  const labels = { atk: "Attack", range: "Range", mage: "Magic", def: "Defense", hp: "HP" };
   return labels[key] || (key ? key.toUpperCase() : "Level");
 }
 
 function getPlayerLevelForSkill(key) {
-  const cap = ["hp", "atk", "def", "range", "mage"].includes(key) ? MAX_COMBAT_LV : MAX_SKILL_LV;
-  return lvFromXp(state.skills?.[key] || 0, cap);
+  return lvFromXp(state.skills?.[key] || 0, MAX_COMBAT_LV);
 }
 
 function canUseItem(item) {
@@ -770,10 +642,6 @@ function openLocalMapBankView() {
   banner(`🏦 Opened ${w.name.split(" (")[0]} Bank.`);
 }
 
-function isInCookingRange() {
-  return Math.hypot(px - (COOKING_RANGE.x + COOKING_RANGE.w / 2), py - (COOKING_RANGE.y + COOKING_RANGE.h / 2)) <= COOK_RANGE_RADIUS;
-}
-
 function getEconomySellPrice(itemId) {
   const it = ITEMS[itemId];
   if (!it) return 1;
@@ -796,7 +664,7 @@ function sellItemInGeneralMarket(itemId, qty = 1) {
 function safeLoad() {
   const base = defState();
   try {
-    const raw = localStorage.getItem("pocket_field_v15");
+    const raw = localStorage.getItem("pocket_field_v16");
     if (!raw) return base;
     const p = JSON.parse(raw);
     if (!p || typeof p !== "object") return base;
@@ -810,9 +678,7 @@ function safeLoad() {
       style: STYLES[p.style] ? p.style : "melee",
       worldId: WORLDS.some(w => w.id === p.worldId) ? p.worldId : "map1",
       campId: MAP_NODES.some(c => c.id === p.campId) ? p.campId : "t1_meadow",
-      prof: PROFESSIONS[p.prof] ? p.prof : "mining",
-      craftCat: CRAFT_CATEGORY_TABS.includes(p.craftCat) ? p.craftCat : "All",
-      boardSort: p.boardSort === "totalXp" || SKILL_RANK_KEYS.includes(p.boardSort) ? p.boardSort : "totalXp",
+      boardSort: p.boardSort === "totalXp" || COMBAT_RANK_KEYS.includes(p.boardSort) ? p.boardSort : "totalXp",
       showXp: typeof p.showXp === "boolean" ? p.showXp : true,
       chatMode: ["near", "world", "pm"].includes(p.chatMode) ? p.chatMode : "near",
       chatPmName: typeof p.chatPmName === "string" ? p.chatPmName : "",
@@ -826,7 +692,6 @@ function safeLoad() {
       mapBanks: { ...base.mapBanks, ...(p.mapBanks && typeof p.mapBanks === "object" ? p.mapBanks : {}) },
       gearBag: Array.isArray(p.gearBag) ? p.gearBag.filter(g => g && ITEMS[g.baseId]) : [],
       equipped: { ...base.equipped, ...(p.equipped && typeof p.equipped === "object" ? p.equipped : {}) },
-      colLog: p.colLog && typeof p.colLog === "object" ? p.colLog : {},
       questsDone: Array.isArray(p.questsDone) ? p.questsDone : [],
       party: Array.isArray(p.party) ? p.party : [],
       friends: Array.isArray(p.friends) ? p.friends : [],
@@ -847,7 +712,6 @@ let turnCount = 0;
 let playerHp = 100;
 let playerAttackAnim = 0;
 let pulseTimer = 0;
-let oreFloats = [];
 let dmgFloats = [];
 let spellProjectiles = [];
 let spellBursts = [];
@@ -859,6 +723,11 @@ let gearSlotPopup = null;
 let selectedBagGearUid = null;
 let marketFilterBaseId = null;
 let groundPatternCache = {};
+
+// 2 Active Combat Skills + Skill Potion state
+let skillCooldowns = { skill_1: 0, skill_2: 0 };
+let skillBuffRemainingMs = 0;
+let skillBuffDmgMult = 1.0;
 
 let xpPopupTimer = null;
 let xpPopupVisible = false;
@@ -872,8 +741,6 @@ let freeCam = false;
 
 let pendingTap = null;
 let walkGoal = null;
-let pendingGatherNode = null;
-let pendingCookAction = null;
 let lastHudKey = "";
 let dragState = null;
 let pinchState = null;
@@ -905,7 +772,6 @@ function makeBalancedCampMobs() {
         lv: p.lv,
         hp: initHp,
         maxHp,
-        bars: p.main ? 5 : 3,
         dead: false,
         respawnMs: 0,
         contributors: {}
@@ -931,7 +797,6 @@ function getRealisticGroundPattern(ctx, world) {
   const g = tile.getContext("2d");
   g.fillStyle = world.ground;
   g.fillRect(0, 0, 240, 240);
-
   for (let i = 0; i < 24; i++) {
     const gx = seededRand(i * 23 + 3) * 232 + 4;
     const gy = seededRand(i * 31 + 5) * 232 + 4;
@@ -958,20 +823,17 @@ function draw64x64GridOverlay(ctx, cX, cY, visW, visH) {
   const endTx = Math.min(MAP_GRID_SIZE, Math.ceil((cX + visW) / TILE_W));
   const startTy = Math.max(0, Math.floor(cY / TILE_H));
   const endTy = Math.min(MAP_GRID_SIZE, Math.ceil((cY + visH) / TILE_H));
-
   ctx.save();
   ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let tx = startTx; tx <= endTx; tx++) {
     const gx = tx * TILE_W;
-    ctx.moveTo(gx, startTy * TILE_H);
-    ctx.lineTo(gx, endTy * TILE_H);
+    ctx.moveTo(gx, startTy * TILE_H); ctx.lineTo(gx, endTy * TILE_H);
   }
   for (let ty = startTy; ty <= endTy; ty++) {
     const gy = ty * TILE_H;
-    ctx.moveTo(startTx * TILE_W, gy);
-    ctx.lineTo(endTx * TILE_W, gy);
+    ctx.moveTo(startTx * TILE_W, gy); ctx.lineTo(endTx * TILE_W, gy);
   }
   ctx.stroke();
   ctx.restore();
@@ -1016,9 +878,8 @@ function render25DGearSvg(baseId, size = 42) {
   const tierKey = item.tier || "T1";
   const pal = TIER_PALETTES[styleKey]?.[tierKey] || TIER_PALETTES.melee.T1;
   const mainC = pal.primary;
-  const lightC = shadeHex(mainC, 42);
   const trimC = pal.trim || "#facc15";
-  const bladeC = pal.blade || lightC;
+  const bladeC = pal.blade || shadeHex(mainC, 42);
 
   let inner = "";
   if (item.cat === "Weapon") {
@@ -1036,7 +897,6 @@ function render25DGearSvg(baseId, size = 42) {
   } else {
     inner = `<polygon points="10,8 32,8 30,25 21,36 12,25" fill="${mainC}" stroke="#140c06" stroke-width="1.5"/>`;
   }
-
   return `<svg width="${size}" height="${size}" viewBox="0 0 42 42" class="mx-auto block"><ellipse cx="21" cy="36.5" rx="11" ry="3.2" fill="rgba(0,0,0,0.45)"/>${inner}</svg>`;
 }
 
@@ -1092,11 +952,6 @@ function checkStyleRequirement(styleKey) {
 function isIdleTimerActive() {
   if (!state.task || (state.idleRemainingMs || 0) <= 0) return false;
   if (state.task.type === "combat") return !isInTown() && checkStyleRequirement(getEffectiveCombatStyle()).ok;
-  if (state.task.type === "skill") {
-    if (["mining", "woodcutting", "fishing"].includes(state.prof)) return isActionInFieldRange(state.prof, state.task.actionId);
-    if (state.prof === "cooking") return isInCookingRange();
-    return true;
-  }
   return false;
 }
 
@@ -1130,96 +985,6 @@ function cycleZoom() {
 function isInTown() {
   const w = WORLDS.find(x => x.id === state.worldId) || WORLDS[0];
   return Math.hypot(px - w.townSpawn.x, py - w.townSpawn.y) < 260;
-}
-
-function getNodeAnchorPos(node) {
-  return (node.kind === "fish" && typeof node.bankX === "number" && typeof node.bankY === "number")
-    ? { x: node.bankX, y: node.bankY }
-    : { x: node.x, y: node.y };
-}
-
-function nearestGatherNodeInRange() {
-  let best = null, bestDist = NODE_RADIUS;
-  FIELD_NODES.forEach(n => {
-    const a = getNodeAnchorPos(n);
-    const d = Math.hypot(a.x - px, a.y - py);
-    if (d <= bestDist) { bestDist = d; best = n; }
-  });
-  return best;
-}
-
-function isActionInFieldRange(profKey, actionId) {
-  if (isInTown()) return false;
-  if (profKey === "mining" || profKey === "woodcutting" || profKey === "fishing") {
-    const kind = profKey === "mining" ? "ore" : profKey === "woodcutting" ? "tree" : "fish";
-    return FIELD_NODES.some(n => n.kind === kind && n.actionId === actionId && Math.hypot(getNodeAnchorPos(n).x - px, getNodeAnchorPos(n).y - py) <= NODE_RADIUS);
-  }
-  return profKey === "cooking" ? isInCookingRange() : true;
-}
-
-function enforceRangeForActiveTask() {
-  if (state.task?.type === "skill" && ["mining", "woodcutting", "fishing"].includes(state.prof) && !isActionInFieldRange(state.prof, state.task.actionId) && !walkGoal) {
-    state.task = null; tickMs = 0; return true;
-  }
-  if (state.task?.type === "skill" && state.prof === "cooking" && !isInCookingRange() && !walkGoal) {
-    state.task = null; tickMs = 0; return true;
-  }
-  return false;
-}
-
-function startSkillAction(profKey, actionId, nodeLabel, targetNodeObj = null) {
-  const act = PROFESSIONS[profKey]?.find(a => a.id === actionId);
-  if (!act) return;
-  if (lvFromXp(state.skills[profKey], MAX_SKILL_LV) < act.lv) {
-    banner(`Requires ${getSkillLabel(profKey)} Lv.${act.lv} for ${nodeLabel || act.name}.`);
-    return;
-  }
-  if (profKey === "cooking" && !isInCookingRange()) {
-    pendingCookAction = { actionId: act.id, label: nodeLabel || act.name };
-    walkGoal = { x: COOKING_RANGE.x + COOKING_RANGE.w / 2, y: COOKING_RANGE.y + COOKING_RANGE.h + 24 };
-    freeCam = false;
-    banner(`Walking to Cooking Range for ${nodeLabel || act.name}...`);
-    return;
-  }
-  const nodeObj = targetNodeObj || FIELD_NODES.find(n => n.prof === profKey && n.actionId === actionId);
-  if (nodeObj && (nodeObj.depletedMs || 0) > 0) {
-    banner(`${nodeLabel || act.name} is depleted.`);
-    return;
-  }
-  if (["mining", "woodcutting", "fishing"].includes(profKey) && !isActionInFieldRange(profKey, actionId)) {
-    if (nodeObj && !isInTown()) {
-      const a = getNodeAnchorPos(nodeObj);
-      pendingGatherNode = { profKey, actionId: act.id, label: nodeLabel || act.name };
-      walkGoal = { x: a.x, y: a.y };
-      freeCam = false;
-      banner(`Walking to ${nodeLabel || act.name}...`);
-      return;
-    }
-    banner(`Move closer to ${nodeLabel || act.name} first.`);
-    return;
-  }
-  pendingGatherNode = null;
-  pendingCookAction = null;
-  walkGoal = null;
-  pendingTap = null;
-  state.prof = profKey;
-  state.task = { type: "skill", actionId: act.id };
-  tickMs = 0;
-  banner(`Started ${nodeLabel || act.name} (${act.tier}).`);
-  save();
-  render();
-}
-
-function triggerFieldGatherAction(profKey, actionId, label) {
-  if (isInTown()) { banner("Head into the field to gather."); return false; }
-  const isRunning = state.task?.type === "skill" && state.prof === profKey && state.task.actionId === actionId;
-  if (isRunning) {
-    state.task = null; tickMs = 0; pendingGatherNode = null;
-    banner(`Stopped ${label || "gathering"}.`);
-    save(); render(); return true;
-  }
-  startSkillAction(profKey, actionId, label);
-  return true;
 }
 
 function openTargetMenu(personName, roleLabel, screenX = 200, screenY = 260) {
@@ -1372,7 +1137,7 @@ function warpToWorld(worldId) {
   state.campId = "town";
   px = dest.townSpawn.x;
   py = dest.townSpawn.y;
-  walkGoal = null; pendingTap = null; pendingGatherNode = null; pendingCookAction = null; portalChooseModal = null; freeCam = false;
+  walkGoal = null; pendingTap = null; portalChooseModal = null; freeCam = false;
   banner(`🌀 Warped to ${dest.name}!`);
   save(); render();
 }
@@ -1431,7 +1196,6 @@ function onArenaPointerUp(e) {
   for (const stn of TOWN_STATIONS) {
     if (Math.hypot(stn.x - wx, stn.y - wy) < 44) {
       if (stn.action === "bank") openLocalMapBankView();
-      else if (stn.action === "cook") { state.prof = "cooking"; setTab("skills"); }
       else { marketFilterBaseId = null; state.menuSection = "market"; setTab("menu"); }
       return;
     }
@@ -1440,18 +1204,6 @@ function onArenaPointerUp(e) {
   for (const b of bots) {
     if (Math.hypot(b.x - wx, b.y - wy) < 34) {
       openTargetMenu(b.name, b.role?.label || "Bot", pt.sx, pt.sy); return;
-    }
-  }
-
-  for (const fn of FIELD_NODES) {
-    if (Math.hypot(fn.x - wx, fn.y - wy) < 44) {
-      if (state.task?.type === "skill" && state.prof === fn.prof && state.task.actionId === fn.actionId) {
-        state.task = null; tickMs = 0; pendingGatherNode = null;
-        banner(`Stopped ${fn.label}.`); save(); render();
-      } else {
-        startSkillAction(fn.prof, fn.actionId, fn.label, fn);
-      }
-      return;
     }
   }
 
@@ -1465,7 +1217,6 @@ function onArenaPointerUp(e) {
   const clampedGoal = keepOutsideWaterPond(wx, wy, 22);
   const now = Date.now();
   if (pendingTap && (now - pendingTap.time) <= 450 && Math.hypot(clampedGoal.x - pendingTap.x, clampedGoal.y - pendingTap.y) < 62) {
-    pendingGatherNode = null; pendingCookAction = null;
     walkGoal = clampedGoal; pendingTap = null; freeCam = false;
   } else {
     pendingTap = { x: clampedGoal.x, y: clampedGoal.y, time: now };
@@ -1477,9 +1228,7 @@ window.addEventListener("pointerup", onArenaPointerUp, { passive: true });
 
 function onArenaTouchStart(e) {
   if (e.touches && e.touches.length === 2) {
-    dragState = null;
-    pendingTap = null;
-    playerAttackAnim = 0;
+    dragState = null; pendingTap = null; playerAttackAnim = 0;
     pinchState = { dist: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), zoom: camZoom };
   }
 }
@@ -1519,19 +1268,6 @@ function updateMovement() {
   }
   const safePos = keepOutsideWaterPond(Math.max(40, Math.min(WORLD_W - 40, px)), Math.max(55, Math.min(WORLD_H - 55, py)), 22);
   px = safePos.x; py = safePos.y;
-
-  if (pendingGatherNode && isActionInFieldRange(pendingGatherNode.profKey, pendingGatherNode.actionId)) {
-    const q = pendingGatherNode; pendingGatherNode = null; walkGoal = null;
-    state.prof = q.profKey; state.task = { type: "skill", actionId: q.actionId }; tickMs = 0;
-    banner(`Started ${q.label}.`); save();
-  }
-  if (pendingCookAction && isInCookingRange()) {
-    const qc = pendingCookAction; pendingCookAction = null; walkGoal = null;
-    state.prof = "cooking"; state.task = { type: "skill", actionId: qc.actionId }; tickMs = 0;
-    banner(`Started ${qc.label}.`); save();
-  }
-  enforceRangeForActiveTask();
-
   if (!freeCam) {
     camX = px - (VIEW_W / camZoom) / 2;
     camY = py - (VIEW_H / camZoom) / 2;
@@ -1540,7 +1276,7 @@ function updateMovement() {
 }
 
 function totalLvFromSkills(skillsObj) {
-  return Object.keys(skillsObj).reduce((a, k) => a + lvFromXp(skillsObj[k], ["hp", "atk", "def", "range", "mage"].includes(k) ? MAX_COMBAT_LV : MAX_SKILL_LV), 0);
+  return Object.keys(skillsObj).reduce((a, k) => a + lvFromXp(skillsObj[k], MAX_COMBAT_LV), 0);
 }
 
 function totalXpFromSkills(skillsObj) {
@@ -1569,22 +1305,107 @@ function stats() {
     atk += bon.atk; str += bon.str; def += bon.def;
   }
   const st = STYLES[activeStyle] || STYLES.melee;
-  const base = Math.max(3, Math.floor(str * 0.55));
-  return { maxHp: Math.max(20, hpLv * 10), autoMax: Math.max(3, Math.round(base * st.autoM)), skillMax: Math.max(6, Math.round(base * st.spM)), def, crit: st.crit, activeStyle };
+  const buffMult = skillBuffRemainingMs > 0 ? skillBuffDmgMult : 1.0;
+  const base = Math.max(3, Math.floor(str * 0.55 * buffMult));
+  return {
+    maxHp: Math.max(20, hpLv * 10),
+    autoMax: Math.max(3, Math.round(base * st.autoM)),
+    skillMax: Math.max(6, Math.round(base * st.spM)),
+    def,
+    crit: st.crit,
+    activeStyle,
+    buffActive: skillBuffRemainingMs > 0
+  };
+}
+
+function mobsInRadius(radius = CIRCLE_RADIUS + 28) {
+  return mobs
+    .filter(m => !m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - px, m.y - py) <= radius)
+    .sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))
+    .slice(0, MAX_CIRCLE_TARGETS);
 }
 
 function mobsInCircle() {
-  return mobs
-    .filter(m => !m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 28)
-    .sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))
-    .slice(0, MAX_CIRCLE_TARGETS);
+  return mobsInRadius(CIRCLE_RADIUS + 28);
+}
+
+function useSkillPotion() {
+  const potKey = (state.bank.pot_skill_t2 || 0) > 0 ? "pot_skill_t2" : (state.bank.pot_skill_t1 || 0) > 0 ? "pot_skill_t1" : null;
+  if (!potKey) {
+    banner("No Skill Potions left in bag.");
+    return false;
+  }
+  const pot = ITEMS[potKey];
+  state.bank[potKey]--;
+  skillBuffRemainingMs = pot.buffMs || 12000;
+  skillBuffDmgMult = pot.dmgMult || 1.25;
+  skillCooldowns.skill_1 = Math.max(0, (skillCooldowns.skill_1 || 0) - (pot.cdReduceMs || 1800));
+  skillCooldowns.skill_2 = Math.max(0, (skillCooldowns.skill_2 || 0) - (pot.cdReduceMs || 1800));
+  spellBursts.push({ x: px, y: py, color: "#6ee7b7", radius: 14, life: 12 });
+  banner(`🧪 Drank ${pot.name}! Trimmed skill cooldowns & boosted radius damage.`);
+  save();
+  render();
+  return true;
+}
+
+function castActiveSkill(skillId) {
+  const sk = ACTIVE_SKILLS.find(s => s.id === skillId);
+  if (!sk) return false;
+  if (isInTown()) { banner("Leave town to hit mobs with skills."); return false; }
+  if ((skillCooldowns[skillId] || 0) > 0) {
+    banner(`${sk.name} is on cooldown (${((skillCooldowns[skillId] || 0) / 1000).toFixed(1)}s).`);
+    return false;
+  }
+  const activeStyle = getEffectiveCombatStyle();
+  const reqCheck = checkStyleRequirement(activeStyle);
+  if (!reqCheck.ok) { banner(reqCheck.reason); return false; }
+
+  const targets = mobsInRadius(sk.radius);
+  if (!targets.length) {
+    banner(`No mobs in ${sk.name} radius (up to ${MAX_CIRCLE_TARGETS} targets).`);
+    return false;
+  }
+
+  skillCooldowns[skillId] = sk.cdMs;
+  playerAttackAnim = 5;
+  spellBursts.push({ x: px, y: py, color: skillId === "skill_2" ? "#38bdf8" : "#fde047", radius: 18, life: 12 });
+
+  const fallbackCamp = MAP_NODES.find(c => !c.isTown) || MAP_NODES[1];
+  const st = stats();
+  const playerActor = { id: "player_main", name: state.name };
+  const playerLv = getCombatLevelForSkills(state.skills, activeStyle);
+
+  let killedCount = 0, rewardXp = 0, rewardGold = 0;
+  targets.forEach(tMob => {
+    const mobCamp = MAP_NODES.find(c => c.id === tMob.campId) || fallbackCamp;
+    const rawDmg = Math.max(4, Math.round((st.skillMax + Math.random() * st.autoMax) * sk.mult));
+    if (recordMobHit(tMob, mobCamp, playerActor, true, playerLv, rawDmg, activeStyle, reqCheck.runeId || null)) {
+      killedCount++;
+      rewardXp += Math.round((mobCamp.xp || 45) * 1.15);
+      rewardGold += mobCamp.gold[0] + Math.floor(Math.random() * (mobCamp.gold[1] - mobCamp.gold[0] + 1));
+    }
+  });
+
+  if (killedCount > 0) {
+    state.totalKills += killedCount;
+    state.gold += rewardGold;
+    const offKey = STYLES[activeStyle]?.xpKey || "atk";
+    state.skills[offKey] = (state.skills[offKey] || 0) + rewardXp;
+    state.skills.hp = (state.skills.hp || 0) + Math.round(rewardXp * 0.35);
+    triggerXpToast(offKey, rewardXp);
+  }
+
+  banner(`${sk.icon} ${sk.name} hit ${targets.length}/${MAX_CIRCLE_TARGETS} mobs${killedCount ? ` (slain ${killedCount})` : ""}!`);
+  save();
+  render();
+  return true;
 }
 
 function respawnAtSpawn(reasonMsg = "") {
   const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
   px = world.townSpawn.x; py = world.townSpawn.y; state.campId = "town";
   playerHp = Math.max(20, Math.round(stats().maxHp * 0.6));
-  walkGoal = null; pendingTap = null; pendingGatherNode = null; pendingCookAction = null; freeCam = false;
+  walkGoal = null; pendingTap = null; freeCam = false;
   if (state.task?.type === "combat") state.task = null;
   if (reasonMsg) banner(reasonMsg);
   save(); render();
@@ -1601,7 +1422,7 @@ function banner(msg) {
 
 function save() {
   state.lastActiveAt = Date.now();
-  try { localStorage.setItem("pocket_field_v15", JSON.stringify(state)); } catch {}
+  try { localStorage.setItem("pocket_field_v16", JSON.stringify(state)); } catch {}
 }
 
 function showRecapModal(recap) {
@@ -1699,7 +1520,7 @@ function reviveCampMob(m) {
   m.dead = false; m.respawnMs = 0; m.hp = m.maxHp; m.contributors = {};
 }
 
-function advanceMobsAndNodes(elapsedMs) {
+function advanceMobs(elapsedMs) {
   for (const m of mobs) {
     if (isInsideSafeSkillZone(m.x, m.y, 12)) { m.dead = true; continue; }
     if (m.dead) { m.respawnMs = (m.respawnMs || MOB_RESPAWN_MS) - elapsedMs; if (m.respawnMs <= 0) reviveCampMob(m); }
@@ -1712,12 +1533,6 @@ function advanceMobsAndNodes(elapsedMs) {
       if (m.dead) { reviveCampMob(m); alive++; }
     }
   }
-  for (const fn of FIELD_NODES) {
-    if ((fn.depletedMs || 0) > 0) {
-      fn.depletedMs = Math.max(0, fn.depletedMs - elapsedMs);
-      if (fn.depletedMs === 0) fn.hitsLeft = rollNodeHarvests(fn.prof, fn.actionId);
-    }
-  }
 }
 
 function advanceBots(elapsedMs = 100) {
@@ -1725,40 +1540,33 @@ function advanceBots(elapsedMs = 100) {
   const fallbackCamp = MAP_NODES.find(c => !c.isTown) || MAP_NODES[1];
   for (const b of bots) {
     if (b.isMoving) {
-      let gx = b.goalX ?? b.x, gy = b.goalY ?? b.y;
-      if (b.role.skill === "fishing") { const p = keepOutsideWaterPond(gx, gy, 24); gx = p.x; gy = p.y; }
+      const gx = b.goalX ?? b.x, gy = b.goalY ?? b.y;
       const dx = gx - b.x, dy = gy - b.y, dist = Math.hypot(dx, dy);
       const step = Math.min(dist, Math.max(1.5, sec * 38));
       if (dist > 3) { b.x += (dx / dist) * step; b.y += (dy / dist) * step; }
       else { b.x = gx; b.y = gy; b.isMoving = false; b.taskMs = 9000 + Math.random() * 8000; }
       continue;
     }
-    if (b.role.kind === "combat") {
-      const mob = mobs.find(m => !m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - b.x, m.y - b.y) <= 210);
-      if (!mob) {
-        b.moveAngle = (b.moveAngle || 0) + Math.PI * 0.65;
-        b.goalX = Math.max(120, Math.min(WORLD_W - 120, b.role.homeX + Math.cos(b.moveAngle) * 165));
-        b.goalY = Math.max(130, Math.min(WORLD_H - 130, b.role.homeY + Math.sin(b.moveAngle) * 165));
-        b.isMoving = true; continue;
-      }
-      const k = b.role.style === "range" ? "range" : b.role.style === "mage" ? "mage" : "atk";
-      b.skills[k] = (b.skills[k] || 0) + sec * 6.5;
-      b.gold += sec * 1.4;
-      if (Math.random() < sec * 0.9) {
-        const hit = Math.max(1, Math.round(2 + lvFromXp(b.skills[k] || 0, MAX_COMBAT_LV) * 0.45 + Math.random() * 4));
-        recordMobHit(mob, MAP_NODES.find(n => n.id === mob.campId) || fallbackCamp, b, false, getCombatLevelForSkills(b.skills, b.role.style), hit, b.role.style);
-      }
-    } else {
-      b.skills[b.role.skill] = (b.skills[b.role.skill] || 0) + sec * 5.8;
-      b.gold += sec * 0.8;
+    const mob = mobs.find(m => !m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - b.x, m.y - b.y) <= 210);
+    if (!mob) {
+      b.moveAngle = (b.moveAngle || 0) + Math.PI * 0.65;
+      b.goalX = Math.max(120, Math.min(WORLD_W - 120, b.role.homeX + Math.cos(b.moveAngle) * 165));
+      b.goalY = Math.max(130, Math.min(WORLD_H - 130, b.role.homeY + Math.sin(b.moveAngle) * 165));
+      b.isMoving = true; continue;
+    }
+    const k = b.role.style === "range" ? "range" : b.role.style === "mage" ? "mage" : "atk";
+    b.skills[k] = (b.skills[k] || 0) + sec * 6.5;
+    b.gold += sec * 1.4;
+    if (Math.random() < sec * 0.9) {
+      const hit = Math.max(1, Math.round(2 + lvFromXp(b.skills[k] || 0, MAX_COMBAT_LV) * 0.45 + Math.random() * 4));
+      recordMobHit(mob, MAP_NODES.find(n => n.id === mob.campId) || fallbackCamp, b, false, getCombatLevelForSkills(b.skills, b.role.style), hit, b.role.style);
     }
     b.taskMs = (b.taskMs ?? 10000) - elapsedMs;
     if (b.taskMs <= 0) {
       b.moveAngle = (b.moveAngle || 0) + 0.9;
-      let nx = Math.max(120, Math.min(WORLD_W - 120, b.role.homeX + Math.cos(b.moveAngle) * 150));
-      let ny = Math.max(130, Math.min(WORLD_H - 130, b.role.homeY + Math.sin(b.moveAngle) * 150));
-      if (b.role.skill === "fishing") { const p = keepOutsideWaterPond(nx, ny, 24); nx = p.x; ny = p.y; }
-      b.goalX = nx; b.goalY = ny; b.isMoving = true;
+      b.goalX = Math.max(120, Math.min(WORLD_W - 120, b.role.homeX + Math.cos(b.moveAngle) * 150));
+      b.goalY = Math.max(130, Math.min(WORLD_H - 130, b.role.homeY + Math.sin(b.moveAngle) * 150));
+      b.isMoving = true;
     }
   }
 }
@@ -1768,51 +1576,31 @@ function processOfflineIdle(now = Date.now()) {
   state.lastActiveAt = now;
   if (awayMs < 3000) return;
   advanceLiveChatClock(Math.min(awayMs, IDLE_CAP_MS));
-  advanceMobsAndNodes(Math.min(awayMs, IDLE_CAP_MS));
+  advanceMobs(Math.min(awayMs, IDLE_CAP_MS));
   advanceBots(Math.min(awayMs, IDLE_CAP_MS));
 
   const creditedMs = isIdleTimerActive() ? Math.min(awayMs, IDLE_CAP_MS, state.idleRemainingMs || 0) : 0;
   let xpGained = 0, goldGained = 0, killsGained = 0;
-  const gainedCounts = {};
-  let statusText = "Paused in spawn or no active task.";
+  const statusText = creditedMs > 0 ? `Idle combat for ${formatDuration(creditedMs)}.` : "Paused in spawn or no active task.";
 
-  if (creditedMs > 0 && state.task) {
+  if (creditedMs > 0 && state.task?.type === "combat") {
     state.idleRemainingMs = Math.max(0, (state.idleRemainingMs || 0) - creditedMs);
     const effSec = (creditedMs / 1000) * IDLE_EFFICIENCY;
-    if (state.task.type === "skill") {
-      const act = Object.values(PROFESSIONS).flat().find(a => a.id === state.task.actionId);
-      if (act) {
-        const cycles = Math.floor((effSec * 1000) / act.ms);
-        if (cycles > 0) {
-          xpGained = cycles * act.xp;
-          state.skills[state.prof] = (state.skills[state.prof] || 0) + xpGained;
-          addLoot(act.out, cycles * act.q);
-          gainedCounts[act.out] = (gainedCounts[act.out] || 0) + cycles * act.q;
-        }
-        statusText = `Idle ${state.prof} (${act.name}) for ${formatDuration(creditedMs)}.`;
-      }
-    } else if (state.task.type === "combat") {
-      const camp = MAP_NODES.find(c => c.id === state.campId && !c.isTown) || MAP_NODES[1];
-      const st = stats();
-      killsGained = Math.floor(effSec / Math.max(2.6, camp.hp / Math.max(2, st.autoMax * 1.15)));
-      if (killsGained > 0) {
-        state.totalKills += killsGained;
-        xpGained = killsGained * camp.xp;
-        goldGained = killsGained * Math.round((camp.gold[0] + camp.gold[1]) / 2);
-        state.gold += goldGained;
-        const offKey = STYLES[st.activeStyle]?.xpKey || "atk";
-        state.skills[offKey] = (state.skills[offKey] || 0) + xpGained;
-        state.skills.hp = (state.skills.hp || 0) + Math.round(xpGained * 0.35);
-      }
-      statusText = `Idle combat at ${camp.name} for ${formatDuration(creditedMs)}.`;
+    const camp = MAP_NODES.find(c => c.id === state.campId && !c.isTown) || MAP_NODES[1];
+    const st = stats();
+    killsGained = Math.floor(effSec / Math.max(2.4, camp.hp / Math.max(2, st.autoMax * 1.2)));
+    if (killsGained > 0) {
+      state.totalKills += killsGained;
+      xpGained = killsGained * camp.xp;
+      goldGained = killsGained * Math.round((camp.gold[0] + camp.gold[1]) / 2);
+      state.gold += goldGained;
+      const offKey = STYLES[st.activeStyle]?.xpKey || "atk";
+      state.skills[offKey] = (state.skills[offKey] || 0) + xpGained;
+      state.skills.hp = (state.skills.hp || 0) + Math.round(xpGained * 0.35);
     }
   }
 
-  const itemKeys = Object.keys(gainedCounts);
-  pendingRecap = {
-    awayMs, creditedMs, xpGained, goldGained, killsGained, statusText,
-    itemsSummary: itemKeys.length ? itemKeys.map(k => `${ITEMS[k]?.name || k} x${gainedCounts[k]}`).join(", ") : "None"
-  };
+  pendingRecap = { awayMs, creditedMs, xpGained, goldGained, killsGained, statusText, itemsSummary: "None" };
   save();
 }
 
@@ -1893,56 +1681,35 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.translate(x, y + bob);
   ctx.scale(scale, scale);
 
-  ctx.beginPath();
-  ctx.ellipse(0, 16, 12.5, 5.5, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(8,8,12,0.45)";
-  ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 16, 12.5, 5.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(8,8,12,0.45)"; ctx.fill();
 
   if (cloak || armorTier === "T5") {
     const capeBase = armorPal ? shadeHex(armorPal.secondary, -14) : "#1d3b1e";
     drawLowPolyPolygon(ctx, [[-6.5, -5.5], [6.5, -5.5], [8.5, 13.5], [2.5, 15.5], [-3, 14.5], [-8.5, 13.5]], capeBase, "#0f172a", 1.15);
-    drawLowPolyPolygon(ctx, [[-4, -5], [2.5, -5], [4, 14.2], [-2.5, 14.2]], shadeHex(capeBase, 14), null);
   }
 
   const legC = armorPal && (hasLegs || armorTier) ? armorPal.secondary : "#3b2314";
   drawLowPolyPolygon(ctx, [[-5.6, 3.5], [-1.4, 3.5], [-1.2, 13.5], [-5.8, 13.5]], legC, "#120b07", 1.1);
   drawLowPolyPolygon(ctx, [[1.4, 3.5], [5.6, 3.5], [5.8, 13.5], [1.2, 13.5]], shadeHex(legC, -16), "#120b07", 1.1);
-  drawLowPolyPolygon(ctx, [[-6.5, 11.2], [-1.0, 11.2], [-0.8, 14.4], [-6.8, 14.4]], "#291910", "#090604", 1.0);
-  drawLowPolyPolygon(ctx, [[1.0, 11.2], [6.5, 11.2], [6.8, 14.4], [0.8, 14.4]], "#1f130c", "#090604", 1.0);
 
   const bodyC = armorPal ? armorPal.primary : tunicColor;
   drawLowPolyPolygon(ctx, [[-7.8, -5.8], [0, -6.5], [7.8, -5.8], [6.2, 4.2], [-6.2, 4.2]], bodyC, "#120b07", 1.2);
-  drawLowPolyPolygon(ctx, [[-7.4, -5.4], [0, -6.1], [0, 3.8], [-5.8, 3.8]], shadeHex(bodyC, 22), null);
-  drawLowPolyPolygon(ctx, [[0, -6.1], [7.4, -5.4], [5.8, 3.8], [0, 3.8]], shadeHex(bodyC, -20), null);
-
   const trimC = armorPal ? armorPal.trim : "#d9a441";
   drawLowPolyPolygon(ctx, [[-6.3, 1.2], [6.3, 1.2], [6.0, 3.6], [-6.0, 3.6]], trimC, "#120b07", 0.95);
-  drawLowPolyPolygon(ctx, [[-1.8, 0.8], [1.8, 0.8], [1.8, 4.0], [-1.8, 4.0]], "#facc15", "#451a03", 0.9);
-
-  drawLowPolyPolygon(ctx, [[-10.2, -5.8], [-5.8, -7.2], [-4.8, -1.8], [-9.4, -1.2]], shadeHex(bodyC, 12), "#120b07", 1.1);
-  drawLowPolyPolygon(ctx, [[5.8, -7.2], [10.2, -5.8], [9.4, -1.2], [4.8, -1.8]], shadeHex(bodyC, -14), "#120b07", 1.1);
 
   ctx.save();
   ctx.translate(7.5 + recoilOffset, -1.5);
   ctx.rotate(aimAngle);
   if (styleKey === "range") {
-    ctx.strokeStyle = wepPal.blade || "#92400e";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(0, -11); ctx.quadraticCurveTo(isAttacking ? 7.5 : 5.5, 0, 0.5, 11);
-    ctx.stroke();
-    ctx.strokeStyle = "#f1f5f9";
-    ctx.lineWidth = 1.0;
-    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0.5, 11); ctx.stroke();
-    ctx.strokeStyle = "#fde68a";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = wepPal.blade || "#92400e"; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.quadraticCurveTo(isAttacking ? 7.5 : 5.5, 0, 0.5, 11); ctx.stroke();
+    ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(isAttacking ? -2.5 : -1, 0); ctx.lineTo(isAttacking ? 11 : 9, 0); ctx.stroke();
   } else if (styleKey === "melee") {
     drawLowPolyPolygon(ctx, [[0, 1.5], [11.5, -12.5], [13.5, -10.5], [2.2, 3.2]], shadeHex(wepPal.blade, 35), "#0f172a", 1.0);
-    drawLowPolyPolygon(ctx, [[-2.5, -0.5], [3.5, 4.5], [2.2, 6.2], [-3.8, 1.2]], trimC, "#1e1b18", 0.9);
   } else {
-    ctx.strokeStyle = "#6b3e26";
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = "#6b3e26"; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(0, 7.5); ctx.lineTo(4.5, -12.5); ctx.stroke();
     ctx.fillStyle = wepPal.blade || "#fb923c";
     ctx.beginPath(); ctx.arc(4.8, -14, isAttacking ? 4.2 : 3.3, 0, Math.PI * 2); ctx.fill();
@@ -1950,80 +1717,40 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
   ctx.restore();
 
   drawLowPolyPolygon(ctx, [[-4.8, -11.2], [4.8, -11.2], [5.2, -5.8], [0, -4.8], [-5.2, -5.8]], skinColor, "#120b07", 1.15);
-  drawLowPolyPolygon(ctx, [[0, -11.2], [4.8, -11.2], [5.2, -5.8], [0, -4.8]], shadeHex(skinColor, -14), null);
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(-3.0, -8.8, 1.6, 1.8);
-  ctx.fillRect(1.5, -8.8, 1.6, 1.8);
+  ctx.fillStyle = "#0f172a"; ctx.fillRect(-3.0, -8.8, 1.6, 1.8); ctx.fillRect(1.5, -8.8, 1.6, 1.8);
 
   const hoodC = armorPal ? armorPal.primary : hairColor;
   drawLowPolyPolygon(ctx, [[-6.2, -10.2], [-3.5, -15.6], [3.5, -15.6], [6.2, -10.2], [4.8, -8.8], [-4.8, -8.8]], hoodC, "#120b07", 1.15);
   if (hairStyle === "spiky") {
     drawLowPolyPolygon(ctx, [[-4.5, -14.8], [-2.2, -19.2], [0.2, -15.2]], hairColor, "#120b07", 1.0);
     drawLowPolyPolygon(ctx, [[0.4, -15.2], [2.8, -18.8], [4.8, -14.4]], hairColor, "#120b07", 1.0);
-  } else if (hairStyle === "long") {
-    drawLowPolyPolygon(ctx, [[-6.4, -11.5], [-4.5, -11.5], [-5.2, -3.5], [-7.2, -4.2]], hairColor, "#120b07", 1.0);
-    drawLowPolyPolygon(ctx, [[4.5, -11.5], [6.4, -11.5], [7.2, -4.2], [5.2, -3.5]], hairColor, "#120b07", 1.0);
-  } else if (hairStyle === "messy") {
-    drawLowPolyPolygon(ctx, [[-5.8, -13.5], [-1.5, -17.2], [2.5, -16.5], [5.8, -13.0]], hairColor, "#120b07", 1.0);
   }
-
   ctx.restore();
 }
 
 function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0, tier = 1) {
   const tierMap = MOB_TIER_THEMES[tier] || MOB_TIER_THEMES[1];
   const pal = tierMap[kind] || tierMap.blorch;
-
   ctx.save();
   ctx.translate(x, y + bob);
   const s = isMain ? 1.28 : 1.02;
   ctx.scale(s, s);
-
-  ctx.beginPath();
-  ctx.ellipse(0, 11.5, 13, 4.8, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(8,8,12,0.42)";
-  ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 11.5, 13, 4.8, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(8,8,12,0.42)"; ctx.fill();
 
   if (kind === "blorch") {
-    if (tier >= 2) {
-      drawLowPolyPolygon(ctx, [[-10, -11], [-16, -19], [-6, -14]], pal.horn, "#180904", 1.2);
-      drawLowPolyPolygon(ctx, [[10, -11], [16, -19], [6, -14]], pal.horn, "#180904", 1.2);
-    } else {
-      drawLowPolyPolygon(ctx, [[-11, -10], [-14, -16], [-7, -13]], pal.horn, "#180904", 1.15);
-      drawLowPolyPolygon(ctx, [[11, -10], [14, -16], [7, -13]], pal.horn, "#180904", 1.15);
-    }
+    drawLowPolyPolygon(ctx, [[-11, -10], [-14, -16], [-7, -13]], pal.horn, "#180904", 1.15);
+    drawLowPolyPolygon(ctx, [[11, -10], [14, -16], [7, -13]], pal.horn, "#180904", 1.15);
     drawLowPolyPolygon(ctx, [[-14.5, 5], [-15.5, -5], [-9.5, -13.5], [0, -15.5], [9.5, -13.5], [15.5, -5], [14.5, 5], [7.5, 9], [-7.5, 9]], pal.main, "#180904", 1.5);
-    drawLowPolyPolygon(ctx, [[-14.5, 5], [-15.5, -5], [-9.5, -13.5], [0, -15.5], [0, 9], [-7.5, 9]], pal.hi, null);
     drawLowPolyPolygon(ctx, [[-6.5, 1.5], [6.5, 1.5], [5.2, 8.2], [-5.2, 8.2]], pal.belly, null);
-    if (tier === 3) drawLowPolyPolygon(ctx, [[-3.5, -14.8], [0, -19], [3.5, -14.8]], "#fde047", "#180904", 1.1);
-    ctx.fillStyle = pal.eye;
-    ctx.fillRect(-7.2, -5.5, 3.2, 2.6);
-    ctx.fillRect(4.0, -5.5, 3.2, 2.6);
-    ctx.fillStyle = "#180904";
-    ctx.fillRect(-6.0, -5.0, 1.4, 1.8);
-    ctx.fillRect(4.8, -5.0, 1.4, 1.8);
+    ctx.fillStyle = pal.eye; ctx.fillRect(-7.2, -5.5, 3.2, 2.6); ctx.fillRect(4.0, -5.5, 3.2, 2.6);
   } else if (kind === "fizzik") {
     drawLowPolyPolygon(ctx, [[-7.5, 5], [-10.5, -4], [-5.5, -13], [-2.5, -9], [0, -18.5], [2.8, -9.5], [6.2, -14], [10.5, -4], [7.5, 5], [0, 10]], pal.main, "#1c0a00", 1.45);
-    drawLowPolyPolygon(ctx, [[-5.5, 3], [-6.5, -4], [0, -13], [6.2, -4], [5.2, 3], [0, 7.5]], pal.hi, null);
-    drawLowPolyPolygon(ctx, [[-2.6, 1.5], [0, -7], [2.6, 1.5], [0, 5.2]], pal.belly, null);
-    if (tier >= 2) {
-      drawLowPolyPolygon(ctx, [[-12, -2], [-8, -6], [-7, 2]], pal.horn, "#0f172a", 1.0);
-      drawLowPolyPolygon(ctx, [[12, -2], [8, -6], [7, 2]], pal.horn, "#0f172a", 1.0);
-    }
-    ctx.fillStyle = pal.eye;
-    ctx.fillRect(-4.2, -3.5, 2.2, 2.2);
-    ctx.fillRect(2.0, -3.5, 2.2, 2.2);
+    ctx.fillStyle = pal.eye; ctx.fillRect(-4.2, -3.5, 2.2, 2.2); ctx.fillRect(2.0, -3.5, 2.2, 2.2);
   } else {
     drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [7.5, -13.5], [13.5, -4], [12, 8], [5.5, 11], [-5.5, 11]], pal.main, "#0f172a", 1.45);
-    drawLowPolyPolygon(ctx, [[-12, 8], [-13.5, -4], [-7.5, -13.5], [0, -15], [0, 11], [-5.5, 11]], pal.hi, null);
-    drawLowPolyPolygon(ctx, [[-14.5, 2], [-10.5, 1], [-9.5, 7.5], [-13.5, 8.5]], pal.horn, "#0f172a", 1.15);
-    drawLowPolyPolygon(ctx, [[10.5, 1], [14.5, 2], [13.5, 8.5], [9.5, 7.5]], pal.horn, "#0f172a", 1.15);
-    if (tier === 3) drawLowPolyPolygon(ctx, [[-4, -14.5], [0, -18.5], [4, -14.5]], "#fbbf24", "#0f172a", 1.1);
-    ctx.fillStyle = pal.eye;
-    ctx.fillRect(-6.5, -5.2, 3.0, 2.2);
-    ctx.fillRect(3.5, -5.2, 3.0, 2.2);
+    ctx.fillStyle = pal.eye; ctx.fillRect(-6.5, -5.2, 3.0, 2.2); ctx.fillRect(3.5, -5.2, 3.0, 2.2);
   }
-
   ctx.restore();
 }
 
@@ -2033,40 +1760,18 @@ function drawSpellProjectile(ctx, p) {
   const curY = p.y1 + (p.y2 - p.y1) * prog;
   const ang = Math.atan2(p.y2 - p.y1, p.x2 - p.x1);
   const prof = p.profile;
-
-  ctx.save();
-  ctx.translate(curX, curY);
-  ctx.rotate(ang);
-
+  ctx.save(); ctx.translate(curX, curY); ctx.rotate(ang);
   if (prof.shape === "lightning") {
-    ctx.strokeStyle = prof.primary;
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.moveTo(-24, 0); ctx.lineTo(-14, -5); ctx.lineTo(-4, 5); ctx.lineTo(8, -3); ctx.lineTo(18, 0);
-    ctx.stroke();
-    ctx.strokeStyle = prof.core;
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
+    ctx.strokeStyle = prof.primary; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(-14, -5); ctx.lineTo(-4, 5); ctx.lineTo(8, -3); ctx.lineTo(18, 0); ctx.stroke();
   } else if (prof.shape === "orb") {
-    ctx.beginPath();
-    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
-    ctx.fillStyle = prof.secondary;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(1.5, 0, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = prof.core;
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, Math.PI * 2); ctx.fillStyle = prof.secondary; ctx.fill();
   } else if (prof.shape === "shard") {
     drawLowPolyPolygon(ctx, [[-14, -4], [12, 0], [-14, 4], [-9, 0]], prof.primary, prof.core, 1.2);
   } else {
     drawLowPolyPolygon(ctx, [[-18, -3.5], [11, 0], [-18, 3.5], [-13, 0]], prof.secondary, null);
-    drawLowPolyPolygon(ctx, [[-11, -2], [11, 0], [-11, 2]], prof.primary, null);
-    ctx.beginPath();
-    ctx.arc(6, 0, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = prof.core;
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(6, 0, 3.2, 0, Math.PI * 2); ctx.fillStyle = prof.core; ctx.fill();
   }
-
   ctx.restore();
 }
 
@@ -2086,7 +1791,6 @@ function drawArena() {
   ctx.save();
   ctx.fillStyle = getRealisticGroundPattern(ctx, world) || world.ground;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
   ctx.scale(camZoom, camZoom);
   ctx.translate(-camX, -camY);
 
@@ -2095,68 +1799,29 @@ function drawArena() {
 
   HILL_TERRACES.forEach(h => {
     if (h.x + h.rx < camX || h.x - h.rx > camX + visW || h.y + h.ry < camY || h.y - h.ry > camY + visH) return;
-    ctx.beginPath();
-    ctx.ellipse(h.x, h.y, h.rx, h.ry, h.tilt, 0, Math.PI * 2);
-    ctx.fillStyle = world.id === "map1" ? "rgba(22,101,52,0.22)" : "rgba(0,0,0,0.18)";
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(h.x, h.y, h.rx, h.ry, h.tilt, 0, Math.PI * 2);
+    ctx.fillStyle = world.id === "map1" ? "rgba(22,101,52,0.22)" : "rgba(0,0,0,0.18)"; ctx.fill();
   });
 
-  ctx.beginPath();
-  ctx.ellipse(WATER_POND.x, WATER_POND.y, WATER_POND.rx, WATER_POND.ry, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(14,116,144,0.78)";
-  ctx.fill();
-  ctx.strokeStyle = "#7dd3fc";
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(WATER_POND.x, WATER_POND.y, WATER_POND.rx, WATER_POND.ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(14,116,144,0.78)"; ctx.fill(); ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 3; ctx.stroke();
 
   const b = TOWN_BUILDING;
-  ctx.fillStyle = "#6b4c35";
-  ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
-  ctx.strokeStyle = "#78350f";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+  ctx.fillStyle = "#6b4c35"; ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+  ctx.strokeStyle = "#78350f"; ctx.lineWidth = 4; ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
 
   const lob = TOWN_LOBBY;
-  ctx.fillStyle = "#5c4a32";
-  ctx.fillRect(lob.x - lob.w / 2, lob.y - lob.h / 2, lob.w, lob.h);
-  ctx.strokeStyle = "#fbbf24";
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(lob.x - lob.w / 2, lob.y - lob.h / 2, lob.w, lob.h);
-
-  const kit = COOKING_ROOM;
-  ctx.fillStyle = "#4a382c";
-  ctx.fillRect(kit.x - kit.w / 2, kit.y - kit.h / 2, kit.w, kit.h);
-  ctx.strokeStyle = "#fb923c";
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(kit.x - kit.w / 2, kit.y - kit.h / 2, kit.w, kit.h);
+  ctx.fillStyle = "#5c4a32"; ctx.fillRect(lob.x - lob.w / 2, lob.y - lob.h / 2, lob.w, lob.h);
+  ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2.5; ctx.strokeRect(lob.x - lob.w / 2, lob.y - lob.h / 2, lob.w, lob.h);
 
   TOWN_STATIONS.forEach(stn => {
-    ctx.fillStyle = stn.action === "cook" ? "#7c2d12" : "#334155";
-    ctx.fillRect(stn.x - 42, stn.y - 16, 84, 32);
-    ctx.font = "16px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(stn.icon, stn.x, stn.y + 5);
+    ctx.fillStyle = "#334155"; ctx.fillRect(stn.x - 42, stn.y - 16, 84, 32);
+    ctx.font = "16px sans-serif"; ctx.textAlign = "center"; ctx.fillText(stn.icon, stn.x, stn.y + 5);
   });
 
   MAP_PORTALS.forEach(p => {
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 26, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(30,27,75,0.85)";
-    ctx.fill();
-    ctx.strokeStyle = p.color;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-  });
-
-  FIELD_NODES.forEach(fn => {
-    if (fn.x < camX - 80 || fn.x > camX + visW + 80 || fn.y < camY - 80 || fn.y > camY + visH + 80) return;
-    if (fn.kind === "ore") drawLowPolyPolygon(ctx, [[fn.x - 16, fn.y + 7], [fn.x - 12, fn.y - 10], [fn.x, fn.y - 16], [fn.x + 14, fn.y + 6]], (fn.depletedMs || 0) > 0 ? "#44403c" : fn.color, "#0f172a", 1.2);
-    else if (fn.kind === "tree") drawLowPolyPolygon(ctx, [[fn.x - 16, fn.y + 2], [fn.x, fn.y - 20], [fn.x + 16, fn.y + 2]], (fn.depletedMs || 0) > 0 ? "#78350f" : fn.canopy, "#052e16", 1.2);
-    else { ctx.beginPath(); ctx.ellipse(fn.x, fn.y, 16, 8, 0, 0, Math.PI * 2); ctx.fillStyle = "rgba(125,211,252,0.35)"; ctx.fill(); }
-    ctx.font = "bold 10px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillText(fn.label, fn.x, fn.y - 24);
+    ctx.beginPath(); ctx.arc(p.x, p.y, 26, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(30,27,75,0.85)"; ctx.fill(); ctx.strokeStyle = p.color; ctx.lineWidth = 2.5; ctx.stroke();
   });
 
   if (pendingTap) {
@@ -2169,7 +1834,8 @@ function drawArena() {
   }
 
   ctx.beginPath(); ctx.arc(px, py, CIRCLE_RADIUS, 0, Math.PI * 2);
-  ctx.strokeStyle = "rgba(253,224,71,0.25)"; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.strokeStyle = skillBuffRemainingMs > 0 ? "rgba(110,231,183,0.45)" : "rgba(253,224,71,0.25)";
+  ctx.lineWidth = 1.8; ctx.stroke();
 
   bots.forEach(b => {
     if (b.x < camX - 70 || b.x > camX + visW + 70 || b.y < camY - 70 || b.y > camY + visH + 70) return;
@@ -2196,8 +1862,7 @@ function drawArena() {
     const bw = m.main ? 40 : 32;
     ctx.fillStyle = "#090d16"; ctx.fillRect(m.x - bw / 2, m.y - 25, bw, 5);
     ctx.fillStyle = "#22c55e"; ctx.fillRect(m.x - bw / 2 + 1, m.y - 24, (bw - 2) * ratio, 3);
-    ctx.font = "bold 9px sans-serif";
-    ctx.textAlign = "center";
+    ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
     ctx.fillStyle = m.tier === 3 ? "#fda4af" : m.tier === 2 ? "#99f6e4" : "#fef08a";
     ctx.fillText(`Lv.${m.lv || camp.mobLv}`, m.x, m.y - 29);
   });
@@ -2214,12 +1879,9 @@ function drawArena() {
 
   for (let i = spellBursts.length - 1; i >= 0; i--) {
     const sb = spellBursts[i];
-    ctx.beginPath();
-    ctx.arc(sb.x, sb.y, sb.radius, 0, Math.PI * 2);
-    ctx.strokeStyle = sb.color;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    sb.radius += 2.2;
+    ctx.beginPath(); ctx.arc(sb.x, sb.y, sb.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = sb.color; ctx.lineWidth = 2.4; ctx.stroke();
+    sb.radius += 2.6;
     if (--sb.life <= 0) spellBursts.splice(i, 1);
   }
 
@@ -2247,13 +1909,6 @@ function drawArena() {
     d.y -= 0.85;
     if (--d.life <= 0) dmgFloats.splice(i, 1);
   }
-  for (let i = oreFloats.length - 1; i >= 0; i--) {
-    const f = oreFloats[i];
-    ctx.font = "bold 11px sans-serif"; ctx.fillStyle = f.color || "#fde047";
-    ctx.fillText(f.txt, f.x, f.y);
-    f.y -= 0.7;
-    if (--f.life <= 0) oreFloats.splice(i, 1);
-  }
 
   ctx.restore();
 }
@@ -2261,10 +1916,12 @@ function drawArena() {
 function updateCombatHud(force = false) {
   if (tab !== "combat") return;
   const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
-  const nearGatherNode = !isInTown() ? nearestGatherNodeInRange() : null;
-  const isGatheringNear = !!(nearGatherNode && state.task?.type === "skill" && state.task.actionId === nearGatherNode.actionId);
+  const inRadCount = mobsInCircle().length;
   const inCombat = state.task?.type === "combat";
-  const key = `${world.id}|${Math.round(px/TILE_W)}|${Math.round(py/TILE_H)}|${Math.round(camZoom*100)}|${freeCam}|${state.gold}|${state.totalKills}|${inCombat}|${nearGatherNode?.id || ""}|${isGatheringNear}`;
+  const cd1 = Math.ceil((skillCooldowns.skill_1 || 0) / 1000);
+  const cd2 = Math.ceil((skillCooldowns.skill_2 || 0) / 1000);
+  const pots = (state.bank.pot_skill_t1 || 0) + (state.bank.pot_skill_t2 || 0);
+  const key = `${world.id}|${Math.round(px/TILE_W)}|${Math.round(py/TILE_H)}|${Math.round(camZoom*100)}|${freeCam}|${state.gold}|${state.totalKills}|${inCombat}|${inRadCount}|${cd1}|${cd2}|${pots}|${skillBuffRemainingMs > 0}`;
   if (!force && key === lastHudKey) return;
   lastHudKey = key;
   render();
@@ -2274,8 +1931,15 @@ function stepTick() {
   const mult = document.visibilityState === "visible" ? 1.15 : 1.0;
   let changed = false;
 
+  skillCooldowns.skill_1 = Math.max(0, (skillCooldowns.skill_1 || 0) - 100);
+  skillCooldowns.skill_2 = Math.max(0, (skillCooldowns.skill_2 || 0) - 100);
+  if (skillBuffRemainingMs > 0) {
+    skillBuffRemainingMs = Math.max(0, skillBuffRemainingMs - 100);
+    if (skillBuffRemainingMs === 0) skillBuffDmgMult = 1.0;
+  }
+
   const chatUpdated = advanceLiveChatClock(100);
-  advanceMobsAndNodes(100);
+  advanceMobs(100);
   advanceBots(100);
 
   if (isIdleTimerActive()) {
@@ -2305,9 +1969,8 @@ function stepTick() {
         else if (activeStyle === "mage" && reqCheck.runeId && turnCount % 2 === 0) state.bank[reqCheck.runeId] = Math.max(0, (state.bank[reqCheck.runeId] || 0) - 1);
 
         turnCount++;
-        const useSkill = turnCount % 3 === 0;
         const isCrit = Math.random() * 100 < st.crit;
-        const baseHit = useSkill ? Math.round((Math.floor(Math.random() * st.skillMax) + 4) * (isCrit ? 1.75 : 1)) : Math.round((Math.floor(Math.random() * st.autoMax) + 2) * (isCrit ? 1.5 : 1));
+        const baseHit = Math.round((Math.floor(Math.random() * st.autoMax) + 2) * (isCrit ? 1.5 : 1));
         const playerActor = { id: "player_main", name: state.name };
         const playerLv = getCombatLevelForSkills(state.skills, activeStyle);
 
@@ -2344,44 +2007,12 @@ function stepTick() {
         }
       }
     }
-  } else if (state.task?.type === "skill") {
-    const act = Object.values(PROFESSIONS).flat().find(a => a.id === state.task.actionId);
-    if (!act) { state.task = null; tickMs = 0; }
-    else if (enforceRangeForActiveTask()) { banner("Move closer to continue gathering/cooking."); changed = true; }
-    else if (!walkGoal) {
-      const targetNode = ["mining", "woodcutting", "fishing"].includes(state.prof)
-        ? FIELD_NODES.find(n => n.prof === state.prof && n.actionId === act.id && Math.hypot(getNodeAnchorPos(n).x - px, getNodeAnchorPos(n).y - py) <= NODE_RADIUS)
-        : null;
-      if (!targetNode || (targetNode.depletedMs || 0) <= 0) {
-        tickMs += 100;
-        if (tickMs >= act.ms) {
-          tickMs = 0;
-          let ok = true;
-          if (act.req) for (const [k, v] of Object.entries(act.req)) if ((state.bank[k] || 0) < v) ok = false;
-          if (ok) {
-            if (act.req) for (const [k, v] of Object.entries(act.req)) state.bank[k] -= v;
-            const gainedXp = Math.round(act.xp * mult);
-            state.skills[state.prof] = (state.skills[state.prof] || 0) + gainedXp;
-            addLoot(act.out, act.q);
-            triggerXpToast(state.prof, gainedXp);
-            if (targetNode) {
-              oreFloats.push({ x: targetNode.x, y: targetNode.y - 36, txt: `+${gainedXp} XP`, color: "#fde047", life: 28 });
-              targetNode.hitsLeft = (targetNode.hitsLeft ?? 2) - 1;
-              if (targetNode.hitsLeft <= 0) targetNode.depletedMs = NODE_DEPLETE_MS;
-            }
-            changed = true;
-          } else {
-            state.task = null; banner("Out of materials — stopped skill."); changed = true;
-          }
-        }
-      }
-    }
   }
 
   if (tab === "combat") {
     if (chatUpdated && !targetMenu && !mobInspectModal && !portalChooseModal) render();
     else { drawArena(); updateCombatHud(false); }
-  } else if (changed && (tab === "bag" || tab === "skills")) {
+  } else if (changed && tab === "bag") {
     render();
   }
   renderXpPopup();
@@ -2396,7 +2027,6 @@ function triggerXpToast(skillKey, gainedAmount) {
 }
 
 function dismissXpPopup() { clearTimeout(xpPopupTimer); xpPopupVisible = false; renderXpPopup(); }
-
 function toggleXpPopup() { state.showXp = !state.showXp; if (!state.showXp) xpPopupVisible = false; save(); renderXpPopup(); }
 
 function renderXpPopup() {
@@ -2405,10 +2035,9 @@ function renderXpPopup() {
   if (!state.showXp || !xpPopupVisible || !xpPopupSkillKey) { el.classList.add("hidden"); return; }
   el.classList.remove("hidden");
   const k = xpPopupSkillKey;
-  const cap = ["hp", "atk", "def", "range", "mage"].includes(k) ? MAX_COMBAT_LV : MAX_SKILL_LV;
-  const xp = state.skills[k] || 0, lv = lvFromXp(xp, cap);
-  const floor = XP_CURVE[lv] || 0, next = lv < cap ? (XP_CURVE[lv + 1] || floor + 100) : floor + 100;
-  const pct = lv >= cap ? 100 : Math.max(0, Math.min(100, Math.round(((xp - floor) / Math.max(1, next - floor)) * 100)));
+  const xp = state.skills[k] || 0, lv = lvFromXp(xp, MAX_COMBAT_LV);
+  const floor = XP_CURVE[lv] || 0, next = lv < MAX_COMBAT_LV ? (XP_CURVE[lv + 1] || floor + 100) : floor + 100;
+  const pct = lv >= MAX_COMBAT_LV ? 100 : Math.max(0, Math.min(100, Math.round(((xp - floor) / Math.max(1, next - floor)) * 100)));
   el.innerHTML = `<div class="parchment-card rounded-xl p-2 text-[10px] shadow-xl"><div class="flex justify-between font-extrabold text-slate-900"><span>${getSkillLabel(k)} Lv.${lv}</span><span class="text-emerald-700">+${xpPopupLastGain} XP</span></div><div class="h-1.5 bg-slate-800/20 rounded-full overflow-hidden mt-1"><div class="h-full bg-emerald-600" style="width:${pct}%"></div></div></div>`;
 }
 
@@ -2437,8 +2066,9 @@ function renderCombat(m) {
   const activeStyle = getEffectiveCombatStyle();
   const inRadCount = mobsInCircle().length;
   const inCombat = state.task?.type === "combat";
-  const nearGatherNode = !isInTown() ? nearestGatherNodeInRange() : null;
-  const isGatheringNear = !!(nearGatherNode && state.task?.type === "skill" && state.task.actionId === nearGatherNode.actionId);
+  const cd1 = Math.ceil((skillCooldowns.skill_1 || 0) / 1000);
+  const cd2 = Math.ceil((skillCooldowns.skill_2 || 0) / 1000);
+  const totalPots = (state.bank.pot_skill_t1 || 0) + (state.bank.pot_skill_t2 || 0);
 
   const visibleChat = (state.chatMode === "pm" && state.chatPmName)
     ? state.chat.filter(c => c.who.toLowerCase().includes(state.chatPmName.toLowerCase()) || c.msg.toLowerCase().includes(state.chatPmName.toLowerCase()))
@@ -2453,7 +2083,7 @@ function renderCombat(m) {
       <div class="absolute top-2.5 left-2.5 z-20 flex flex-col gap-1.5">
         <div class="px-2.5 py-1 rounded-xl bg-black/75 border border-amber-500/50 text-[10px] font-extrabold text-amber-200 shadow-lg">
           <div>${world.name.split(" (")[0]} • (${Math.round(px / TILE_W)}, ${Math.round(py / TILE_H)})</div>
-          <div class="text-[9px] text-amber-300/90">${isInTown() ? "Safe Zone • Lobby" : inRadCount > 0 ? `${inRadCount}/${MAX_CIRCLE_TARGETS} Mobs In Circle` : "Tap Mob • Dbl-Tap Walk"}</div>
+          <div class="text-[9px] text-amber-300/90">${isInTown() ? "Safe Zone • Lobby" : inRadCount > 0 ? `${inRadCount}/${MAX_CIRCLE_TARGETS} Mobs In Circle` : "Tap Mob • Dbl-Tap Walk"}${skillBuffRemainingMs > 0 ? ` • 🧪 ${(skillBuffRemainingMs/1000).toFixed(0)}s` : ""}</div>
         </div>
         <div class="flex items-center gap-1">
           <button onclick="setZoom(camZoom + 0.14)" class="w-7 h-7 rounded-lg bg-black/75 border border-amber-500/40 text-amber-200 font-extrabold text-xs">+</button>
@@ -2525,7 +2155,7 @@ function renderCombat(m) {
       ` : ""}
 
       <div class="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-end justify-between gap-2">
-        <div class="chat-box rounded-xl p-2 flex-1 max-w-[265px] shadow-xl space-y-1">
+        <div class="chat-box rounded-xl p-2 flex-1 max-w-[248px] shadow-xl space-y-1">
           <div class="space-y-0.5 max-h-[54px] overflow-hidden">${chatRows}</div>
           <div class="relative flex items-center gap-1 pt-0.5 border-t border-amber-900/20">
             <button onclick="state.chatMenuOpen=!state.chatMenuOpen;render();" class="px-1.5 py-0.5 rounded bg-amber-900/15 text-[9px] font-extrabold text-amber-950 shrink-0">
@@ -2543,15 +2173,20 @@ function renderCombat(m) {
           </div>
         </div>
 
-        <div class="flex flex-col items-center gap-1.5 shrink-0">
-          ${nearGatherNode ? `
-            <button onclick="triggerFieldGatherAction('${nearGatherNode.prof}','${nearGatherNode.actionId}','${nearGatherNode.label}')" class="w-14 h-11 rounded-2xl ${isGatheringNear ? "stop-btn text-white" : "chop-btn text-emerald-100"} font-extrabold text-[10px] flex flex-col items-center justify-center shadow-xl">
-              <span>${isGatheringNear ? "⏹️" : (nearGatherNode.kind === "ore" ? "⛏️" : nearGatherNode.kind === "fish" ? "🎣" : "🪓")}</span>
-              <span>${isGatheringNear ? "Stop" : (nearGatherNode.kind === "ore" ? "Mine" : nearGatherNode.kind === "fish" ? "Fish" : "Chop")}</span>
+        <div class="flex flex-col items-center gap-1 shrink-0">
+          <div class="flex items-center gap-1">
+            <button onclick="castActiveSkill('skill_1')" class="w-11 h-10 rounded-xl skill-btn text-sky-100 font-extrabold text-[10px] flex flex-col items-center justify-center shadow-lg">
+              <span>${cd1 > 0 ? `${cd1}s` : "⚡S1"}</span>
             </button>
-          ` : ""}
-          <button onclick="toggleAttack()" class="w-16 h-16 rounded-full ${inCombat ? "stop-btn text-white" : "atk-btn text-yellow-200"} font-extrabold text-xs flex flex-col items-center justify-center shadow-2xl">
-            <span class="text-lg leading-none">${inCombat ? "⏹️" : STYLES[activeStyle]?.icon || "⚔️"}</span>
+            <button onclick="castActiveSkill('skill_2')" class="w-11 h-10 rounded-xl skill-btn text-sky-100 font-extrabold text-[10px] flex flex-col items-center justify-center shadow-lg">
+              <span>${cd2 > 0 ? `${cd2}s` : "💥S2"}</span>
+            </button>
+            <button onclick="useSkillPotion()" class="w-11 h-10 rounded-xl pot-btn text-emerald-100 font-extrabold text-[10px] flex flex-col items-center justify-center shadow-lg">
+              <span>🧪${totalPots}</span>
+            </button>
+          </div>
+          <button onclick="toggleAttack()" class="w-16 h-14 rounded-2xl ${inCombat ? "stop-btn text-white" : "atk-btn text-yellow-200"} font-extrabold text-xs flex flex-col items-center justify-center shadow-2xl">
+            <span class="text-base leading-none">${inCombat ? "⏹️" : STYLES[activeStyle]?.icon || "⚔️"}</span>
             <span class="text-[10px] mt-0.5">${inCombat ? "Stop" : "Attack"}</span>
           </button>
         </div>
@@ -2719,7 +2354,11 @@ function renderBag(m) {
       <div class="space-y-1.5">
         ${bagEntries.map(([id, q]) => {
           const it = ITEMS[id] || { name: id, icon: "📦", cat: "Item" };
-          const detail = it.heal ? `+${it.heal} HP • ~${getEconomySellPrice(id)}g` : `${it.cat} • ~${getEconomySellPrice(id)}g`;
+          const detail = it.cat === "Potion"
+            ? `Skill Pot • +${Math.round(((it.dmgMult || 1.25) - 1) * 100)}% skill dmg • -${((it.cdReduceMs || 1800)/1000).toFixed(1)}s CD`
+            : it.heal
+              ? `+${it.heal} HP • ~${getEconomySellPrice(id)}g`
+              : `${it.cat} • ~${getEconomySellPrice(id)}g`;
           return `
             <div class="mmo-card rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
               <div class="min-w-0">
@@ -2727,6 +2366,7 @@ function renderBag(m) {
                 <div class="text-[10px] text-slate-400 truncate">${detail}</div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
+                ${it.cat === "Potion" ? `<button onclick="useSkillPotion()" class="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-extrabold">Drink</button>` : ""}
                 ${it.heal ? `<button onclick="eatFood('${id}')" class="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-extrabold">Eat</button>` : ""}
                 <button onclick="depositToLocalBank('${id}',1)" class="px-2 py-1 rounded-lg bg-slate-800 border border-amber-500/30 text-amber-200 text-[10px] font-bold">Bank</button>
                 <button onclick="sellItemInGeneralMarket('${id}',1)" class="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-extrabold">Sell</button>
@@ -2740,27 +2380,50 @@ function renderBag(m) {
 }
 
 function renderSkills(m) {
-  const curProf = PROFESSIONS[state.prof] ? state.prof : "mining";
-  const lv = lvFromXp(state.skills[curProf] || 0, MAX_SKILL_LV);
-  const acts = PROFESSIONS[curProf].filter(a => !["smithing", "crafting"].includes(curProf) || state.craftCat === "All" || a.cat === state.craftCat);
-  const activeActionId = state.task?.type === "skill" && state.prof === curProf ? state.task.actionId : null;
-
+  const totalPots = (state.bank.pot_skill_t1 || 0) + (state.bank.pot_skill_t2 || 0);
   m.innerHTML = `
     <div class="h-full overflow-y-auto max-w-md mx-auto p-3 space-y-3">
       <div class="flex items-center justify-between">
-        <div><h1 class="text-base font-extrabold text-amber-400">⛏️ Skills & Crafting</h1><p class="text-[10px] text-slate-400">${getSkillLabel(curProf)} <b>Lv.${lv}</b> • ${(state.skills[curProf] || 0).toLocaleString()} XP</p></div>
-        ${state.task?.type === "skill" ? `<button onclick="state.task=null;tickMs=0;save();render();" class="px-2.5 py-1 rounded-xl stop-btn text-white text-[10px] font-extrabold">⏹️ Stop</button>` : ""}
+        <div>
+          <h1 class="text-base font-extrabold text-amber-400">💥 2 Active Skills & Pots</h1>
+          <p class="text-[10px] text-slate-400">Radius damage hits up to <b>${MAX_CIRCLE_TARGETS} mobs</b> in your circle.</p>
+        </div>
+        <button onclick="useSkillPotion()" class="px-3 py-1.5 rounded-xl pot-btn text-emerald-100 text-[11px] font-extrabold">🧪 Use Pot (${totalPots})</button>
       </div>
-      <div class="flex flex-wrap gap-1.5">
-        ${Object.keys(PROFESSIONS).map(pk => `<button onclick="state.prof='${pk}';save();render();" class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold ${pk === curProf ? "bg-amber-500 text-slate-950" : "mmo-card text-slate-200"}">${getSkillLabel(pk)} <span class="opacity-80">Lv.${lvFromXp(state.skills[pk] || 0, MAX_SKILL_LV)}</span></button>`).join("")}
-      </div>
-      ${(curProf === "smithing" || curProf === "crafting") ? `<div class="flex flex-wrap gap-1">${CRAFT_CATEGORY_TABS.map(ct => `<button onclick="state.craftCat='${ct}';save();render();" class="px-2 py-1 rounded-lg text-[10px] font-bold ${state.craftCat === ct ? "bg-emerald-600 text-white" : "bg-slate-900 text-slate-300 border border-slate-700"}">${ct}</button>`).join("")}</div>` : ""}
-      <div class="space-y-2">
-        ${acts.map(a => {
-          const outItem = ITEMS[a.out] || { name: a.out, icon: "📦" };
-          const locked = lv < a.lv, isRunning = activeActionId === a.id;
-          return `<div class="mmo-card rounded-xl p-2.5 flex items-center justify-between gap-2 ${locked ? "opacity-55" : ""}"><div class="min-w-0"><div class="text-xs font-extrabold text-amber-200 truncate">${outItem.icon} ${a.name} <span class="text-[10px] text-slate-400">[Lv.${a.lv} • ${a.tier}]</span></div><div class="text-[10px] text-slate-300">+${a.xp} XP • ${(a.ms / 1000).toFixed(1)}s</div></div><button onclick="${isRunning ? `state.task=null;tickMs=0;save();render();` : `startSkillAction('${curProf}','${a.id}','${a.name.replace(/'/g, "\\'")}')`}" ${locked ? "disabled" : ""} class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 ${isRunning ? "stop-btn text-white" : locked ? "bg-slate-800 text-slate-500" : "bg-emerald-700 text-emerald-100"}">${isRunning ? "Stop" : locked ? "Locked" : "Start"}</button></div>`;
+
+      ${skillBuffRemainingMs > 0 ? `
+        <div class="p-2.5 rounded-xl bg-emerald-950/75 border border-emerald-400/60 text-xs font-bold text-emerald-200">
+          🧪 Skill Potion Active: <b>${(skillBuffRemainingMs / 1000).toFixed(1)}s</b> left • Radius Skill Damage x${skillBuffDmgMult.toFixed(2)}
+        </div>
+      ` : ""}
+
+      <div class="space-y-2.5">
+        ${ACTIVE_SKILLS.map(sk => {
+          const remMs = skillCooldowns[sk.id] || 0;
+          const onCd = remMs > 0;
+          return `
+            <div class="mmo-card rounded-2xl p-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-sm font-extrabold text-amber-200">${sk.icon} ${sk.name} <span class="text-[10px] text-sky-300">(${Math.round(sk.mult * 100)}% DMG)</span></div>
+                <div class="text-[11px] text-slate-300 mt-0.5">${sk.desc}</div>
+                <div class="text-[10px] text-slate-400 mt-1">Cooldown: ${(sk.cdMs / 1000).toFixed(1)}s • Max Targets: ${MAX_CIRCLE_TARGETS}</div>
+              </div>
+              <button onclick="castActiveSkill('${sk.id}');setTab('combat');" class="px-3 py-2 rounded-xl text-xs font-extrabold shrink-0 ${onCd ? "bg-slate-800 text-slate-400" : "skill-btn text-white"}">${onCd ? `${(remMs / 1000).toFixed(1)}s` : "Cast"}</button>
+            </div>
+          `;
         }).join("")}
+      </div>
+
+      <div class="mmo-card rounded-2xl p-3 space-y-2 text-xs">
+        <div class="font-extrabold text-amber-300">🧪 Skill Potions in Bag</div>
+        <div class="flex justify-between items-center py-1 border-b border-amber-900/30">
+          <span>🧪 Minor Skill Potion (+25% dmg, -1.8s CD)</span>
+          <span class="font-extrabold text-emerald-300">x${state.bank.pot_skill_t1 || 0}</span>
+        </div>
+        <div class="flex justify-between items-center py-1">
+          <span>⚗️ Greater Skill Potion (+45% dmg, -3.2s CD)</span>
+          <span class="font-extrabold text-emerald-300">x${state.bank.pot_skill_t2 || 0}</span>
+        </div>
       </div>
     </div>
   `;
@@ -2812,7 +2475,7 @@ function renderMenu(m) {
       ...bots.map(b => ({ isPlayer: false, name: b.name, roleLabel: b.role?.label || "Bot", totalXp: totalXpFromSkills(b.skills), totalLv: totalLvFromSkills(b.skills), skills: b.skills }))
     ].sort((a, b) => (sortKey === "totalXp" ? b.totalXp - a.totalXp : (b.skills?.[sortKey] || 0) - (a.skills?.[sortKey] || 0)));
 
-    bodyHtml = `<div class="mmo-card rounded-2xl p-3 space-y-2"><div class="flex justify-between items-center"><span class="text-xs font-extrabold text-amber-300">🏆 Rankings</span><select onchange="state.boardSort=this.value;save();render();" class="bg-slate-900 border border-amber-500/40 rounded-lg px-2 py-1 text-[11px] font-bold text-amber-200"><option value="totalXp" ${sortKey === "totalXp" ? "selected" : ""}>Total XP</option>${SKILL_RANK_KEYS.map(k => `<option value="${k}" ${sortKey === k ? "selected" : ""}>${getSkillLabel(k)}</option>`).join("")}</select></div>${entries.slice(0, 10).map((r, i) => `<div class="flex justify-between px-2.5 py-1.5 rounded-xl text-xs ${r.isPlayer ? "bg-amber-500/20 border border-amber-400/60 text-amber-300" : "bg-black/40 text-slate-200"}"><span class="font-bold">#${i + 1} ${r.name} <span class="text-[10px] text-slate-400">(${r.roleLabel})</span></span><span class="font-extrabold text-emerald-300">${Math.floor(sortKey === "totalXp" ? r.totalXp : (r.skills?.[sortKey] || 0)).toLocaleString()} XP</span></div>`).join("")}</div>`;
+    bodyHtml = `<div class="mmo-card rounded-2xl p-3 space-y-2"><div class="flex justify-between items-center"><span class="text-xs font-extrabold text-amber-300">🏆 Rankings</span><select onchange="state.boardSort=this.value;save();render();" class="bg-slate-900 border border-amber-500/40 rounded-lg px-2 py-1 text-[11px] font-bold text-amber-200"><option value="totalXp" ${sortKey === "totalXp" ? "selected" : ""}>Total XP</option>${COMBAT_RANK_KEYS.map(k => `<option value="${k}" ${sortKey === k ? "selected" : ""}>${getSkillLabel(k)}</option>`).join("")}</select></div>${entries.slice(0, 10).map((r, i) => `<div class="flex justify-between px-2.5 py-1.5 rounded-xl text-xs ${r.isPlayer ? "bg-amber-500/20 border border-amber-400/60 text-amber-300" : "bg-black/40 text-slate-200"}"><span class="font-bold">#${i + 1} ${r.name} <span class="text-[10px] text-slate-400">(${r.roleLabel})</span></span><span class="font-extrabold text-emerald-300">${Math.floor(sortKey === "totalXp" ? r.totalXp : (r.skills?.[sortKey] || 0)).toLocaleString()} XP</span></div>`).join("")}</div>`;
   } else if (sec === "timer") {
     bodyHtml = `<div class="mmo-card rounded-2xl p-3.5 space-y-3 text-xs"><div class="flex justify-between items-center"><span class="font-extrabold text-amber-300">⏱️ 12h Idle Pool (Cap Lv.${SOFT_LEVEL_CAP})</span><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isIdleTimerActive() ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-300"}">${isIdleTimerActive() ? "Running" : "Paused"}</span></div><div class="p-3 rounded-xl bg-black/45 text-center font-extrabold text-lg text-amber-200">${formatDuration(state.idleRemainingMs || 0)}</div><div class="flex justify-between items-center"><span>XP Gain Toast</span><button onclick="toggleXpPopup()" class="px-3 py-1 rounded-lg text-[10px] font-extrabold ${state.showXp ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400"}">${state.showXp ? "ON" : "OFF"}</button></div></div>`;
   } else {
