@@ -15,7 +15,6 @@
     .chat-box { background: linear-gradient(180deg, rgba(247,243,235,0.95) 0%, rgba(235,228,214,0.95) 100%); color: #1e293b; border: 2px solid #b48a4a; }
     .atk-btn { background: linear-gradient(180deg, #b91c1c 0%, #7f1d1d 50%, #450a0a 100%); border: 2px solid #fde047; box-shadow: 0 0 18px rgba(253,224,71,0.25); }
     .stop-btn { background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%); border: 2px solid #fca5a5; box-shadow: 0 0 16px rgba(248,113,113,0.35); }
-    .skill-btn { background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%); border: 1.5px solid #93c5fd; }
     .pot-btn { background: linear-gradient(180deg, #047857 0%, #064e3b 100%); border: 1.5px solid #6ee7b7; }
     canvas { touch-action: none; }
   </style>
@@ -70,8 +69,6 @@ const SOFT_LEVEL_CAP = 250;
 const MAX_CIRCLE_TARGETS = 3;
 const MAGE_ATTACK_INTERVAL_MS = 1650;
 const DEFAULT_ATTACK_INTERVAL_MS = 1000;
-const SKILL1_COOLDOWN_MS = 4500;
-const SKILL2_COOLDOWN_MS = 7500;
 const IDLE_CAP_MS = 12 * 60 * 60 * 1000;
 const IDLE_EFFICIENCY = 0.50;
 const TICKS_PER_POT = 40;
@@ -153,6 +150,15 @@ const SAFE_SKILL_ZONES = [
   { name: "Map 3 Groves", x: 3820, y: 2140, radius: 340 }
 ];
 
+function getAllowedTiersForMap(mapId = state.worldId) {
+  const w = WORLDS.find(x => x.id === mapId) || WORLDS[0];
+  return w.tiers || [1, 2, 3];
+}
+
+function isTierAllowedOnMap(tier, mapId = state.worldId) {
+  return getAllowedTiersForMap(mapId).includes(Number(tier));
+}
+
 // Strictly 8 Rocks and 8 Trees across the 8 tiers (1 rock + 1 tree per tier)
 const MAP_LANDMARKS = [
   ...TIER_DEFINITIONS.map(td => ({
@@ -198,11 +204,6 @@ function tileToWorld(tx, ty) {
     y: Math.round((ty + 0.5) * TILE_H)
   };
 }
-
-const ACTIVE_SKILLS = [
-  { id: "skill_1", name: "Radius Cleave", icon: "⚡", cdMs: SKILL1_COOLDOWN_MS, radius: CIRCLE_RADIUS + 20, mult: 1.75 },
-  { id: "skill_2", name: "Nova Burst", icon: "💥", cdMs: SKILL2_COOLDOWN_MS, radius: CIRCLE_RADIUS + 42, mult: 2.35 }
-];
 
 const SPELL_PROFILES = {
   ember: { id: "ember", name: "Ember Bolt", shape: "bolt", core: "#fde047", primary: "#fb923c", secondary: "#ea580c", burst: "#fb923c" },
@@ -641,18 +642,23 @@ function buildSpreadTriplePack(clusterCount, mainKind, sideKind, mainLv, sideLv,
 }
 
 const MOB_CAMPS = [
-  { id: "t1_goblin_melee", name: "T1 Goblin Camp (1–30)", tier: 1, mapId: "map1", minAlive: 9, tx: 16, ty: 14, radius: 440, hp: 30, maxHit: 3, xp: 42, gold: [10, 22], mobLv: 15, pack: buildSpreadTriplePack(9, "goblin", "goblin_archer", 15, 12, 30, 26, 330, "goblin_shaman"), drops: [{ item: "food_t1", c: 6 }, { item: "junk_tooth", c: 5 }, { item: "ingot_t1", c: 8 }, { item: "ore_t1", c: 9 }, { item: "ultra_melee_wep", c: 1400 }, { item: "rare_pet", c: 1600 }] },
-  { id: "t2_skeleton_camp", name: "T2 Skeleton Camp (31–60)", tier: 2, mapId: "map1", minAlive: 9, tx: 22, ty: 82, radius: 440, hp: 62, maxHit: 7, xp: 85, gold: [24, 48], mobLv: 45, pack: buildSpreadTriplePack(9, "goblin_archer", "goblin", 45, 40, 62, 50, 330, "goblin_shaman"), drops: [{ item: "food_t2", c: 6 }, { item: "junk_scrap", c: 5 }, { item: "shaft_t2", c: 8 }, { item: "log_t1", c: 9 }, { item: "ultra_range_wep", c: 1400 }, { item: "rare_pet", c: 1600 }] },
-  { id: "t3_demon_camp", name: "T3 Demon Camp (61–90)", tier: 3, mapId: "map1", minAlive: 9, tx: 82, ty: 16, radius: 440, hp: 98, maxHit: 11, xp: 140, gold: [45, 85], mobLv: 75, pack: buildSpreadTriplePack(9, "goblin_shaman", "goblin", 75, 70, 98, 82, 330, "goblin_archer"), drops: [{ item: "food_t3", c: 6 }, { item: "junk_bauble", c: 5 }, { item: "essence_t3", c: 8 }, { item: "coal_t3", c: 9 }, { item: "ultra_mage_wep", c: 1400 }, { item: "rare_pet", c: 1600 }] },
-  { id: "t4_orc_camp", name: "T4 Orc Camp (91–120)", tier: 4, mapId: "map2", minAlive: 9, tx: 52, ty: 12, radius: 450, hp: 145, maxHit: 16, xp: 210, gold: [70, 130], mobLv: 105, pack: buildSpreadTriplePack(9, "goblin", "goblin_archer", 105, 98, 145, 120, 340, "goblin_shaman"), drops: [{ item: "food_t2", c: 7 }, { item: "junk_scrap", c: 5 }, { item: "ingot_t2", c: 8 }, { item: "shaft_t2", c: 9 }, { item: "ultra_melee_wep", c: 1100 }, { item: "rare_armor", c: 1600 }] },
-  { id: "t5_vampyre_camp", name: "T5 Vampyre Camp (121–150)", tier: 5, mapId: "map2", minAlive: 9, tx: 14, ty: 56, radius: 450, hp: 205, maxHit: 22, xp: 310, gold: [105, 190], mobLv: 135, pack: buildSpreadTriplePack(9, "goblin_archer", "goblin_shaman", 135, 128, 205, 175, 340, "goblin"), drops: [{ item: "food_t2b", c: 7 }, { item: "junk_bauble", c: 5 }, { item: "shaft_t2", c: 8 }, { item: "essence_t2", c: 9 }, { item: "ultra_range_wep", c: 1100 }, { item: "rare_armor", c: 1600 }] },
-  { id: "t6_dragonkin_camp", name: "T6 Dragonkin Camp (151–180)", tier: 6, mapId: "map2", minAlive: 9, tx: 84, ty: 54, radius: 450, hp: 280, maxHit: 30, xp: 450, gold: [155, 280], mobLv: 165, pack: buildSpreadTriplePack(9, "goblin_shaman", "goblin", 165, 158, 280, 240, 340, "goblin_archer"), drops: [{ item: "food_t2b", c: 7 }, { item: "junk_tooth", c: 5 }, { item: "essence_t2", c: 8 }, { item: "silver_t4", c: 9 }, { item: "ultra_mage_wep", c: 1100 }, { item: "rare_armor", c: 1600 }] },
-  { id: "t7_abyssal_camp", name: "T7 Abyssal Camp (181–210)", tier: 7, mapId: "map3", minAlive: 9, tx: 34, ty: 12, radius: 460, hp: 380, maxHit: 40, xp: 640, gold: [220, 410], mobLv: 195, pack: buildSpreadTriplePack(9, "goblin_shaman", "goblin", 195, 188, 380, 325, 350, "goblin_archer"), drops: [{ item: "food_t3", c: 8 }, { item: "junk_bauble", c: 5 }, { item: "essence_t3", c: 8 }, { item: "ingot_t3", c: 9 }, { item: "ultra_mage_wep", c: 950 }, { item: "rare_armor", c: 1200 }] },
-  { id: "t8_elder_titan_camp", name: "T8 Elder Titan Sanctum (211–250)", tier: 8, mapId: "map3", minAlive: 9, tx: 85, ty: 32, radius: 460, hp: 520, maxHit: 54, xp: 920, gold: [320, 600], mobLv: 230, pack: buildSpreadTriplePack(9, "goblin", "goblin_shaman", 230, 220, 520, 450, 350, "goblin_archer"), drops: [{ item: "food_t3b", c: 8 }, { item: "junk_tooth", c: 5 }, { item: "ingot_t3", c: 8 }, { item: "shaft_t3", c: 9 }, { item: "ultra_melee_wep", c: 950 }, { item: "rare_armor", c: 1100 }] }
+  // Map 1: strictly T1-T3 mobs (lower-level early/mid tiers)
+  { id: "t1_goblin_melee", name: "T1 Goblin Camp (1–15)", tier: 1, mapId: "map1", minAlive: 9, tx: 16, ty: 14, radius: 440, hp: 30, maxHit: 3, xp: 42, gold: [10, 22], mobLv: 12, pack: buildSpreadTriplePack(9, "goblin", "goblin_archer", 12, 10, 30, 26, 330, "goblin_shaman"), drops: [{ item: "food_t1", c: 6 }, { item: "junk_tooth", c: 5 }, { item: "ingot_t1", c: 8 }, { item: "ore_t1", c: 9 }, { item: "ultra_melee_wep", c: 1400 }, { item: "rare_pet", c: 1600 }] },
+  { id: "t2_skeleton_camp", name: "T2 Goblin Raiders (16–30)", tier: 2, mapId: "map1", minAlive: 9, tx: 22, ty: 82, radius: 440, hp: 46, maxHit: 5, xp: 75, gold: [20, 42], mobLv: 22, pack: buildSpreadTriplePack(9, "goblin_archer", "goblin", 22, 19, 46, 38, 330, "goblin_shaman"), drops: [{ item: "food_t1b", c: 6 }, { item: "junk_scrap", c: 5 }, { item: "shaft_t1", c: 8 }, { item: "log_t1", c: 9 }, { item: "ultra_range_wep", c: 1400 }, { item: "rare_pet", c: 1600 }] },
+  { id: "t3_demon_camp", name: "T3 Goblin Shamans (31–45)", tier: 3, mapId: "map1", minAlive: 9, tx: 82, ty: 16, radius: 440, hp: 68, maxHit: 8, xp: 125, gold: [35, 68], mobLv: 38, pack: buildSpreadTriplePack(9, "goblin_shaman", "goblin", 38, 34, 68, 56, 330, "goblin_archer"), drops: [{ item: "food_t2", c: 6 }, { item: "junk_bauble", c: 5 }, { item: "essence_t1", c: 8 }, { item: "coal_t3", c: 9 }, { item: "ultra_mage_wep", c: 1400 }, { item: "rare_pet", c: 1600 }] },
+
+  // Map 2: strictly T4-T6 mobs
+  { id: "t4_orc_camp", name: "T4 Orc Camp (46–60)", tier: 4, mapId: "map2", minAlive: 9, tx: 52, ty: 12, radius: 450, hp: 145, maxHit: 16, xp: 210, gold: [70, 130], mobLv: 55, pack: buildSpreadTriplePack(9, "goblin", "goblin_archer", 55, 50, 145, 120, 340, "goblin_shaman"), drops: [{ item: "food_t2", c: 7 }, { item: "junk_scrap", c: 5 }, { item: "ingot_t2", c: 8 }, { item: "shaft_t2", c: 9 }, { item: "ultra_melee_wep", c: 1100 }, { item: "rare_armor", c: 1600 }] },
+  { id: "t5_vampyre_camp", name: "T5 Vampyre Camp (61–75)", tier: 5, mapId: "map2", minAlive: 9, tx: 14, ty: 56, radius: 450, hp: 205, maxHit: 22, xp: 310, gold: [105, 190], mobLv: 70, pack: buildSpreadTriplePack(9, "goblin_archer", "goblin_shaman", 70, 65, 205, 175, 340, "goblin"), drops: [{ item: "food_t2b", c: 7 }, { item: "junk_bauble", c: 5 }, { item: "shaft_t2", c: 8 }, { item: "essence_t2", c: 9 }, { item: "ultra_range_wep", c: 1100 }, { item: "rare_armor", c: 1600 }] },
+  { id: "t6_dragonkin_camp", name: "T6 Dragonkin Camp (76–90)", tier: 6, mapId: "map2", minAlive: 9, tx: 84, ty: 54, radius: 450, hp: 280, maxHit: 30, xp: 450, gold: [155, 280], mobLv: 85, pack: buildSpreadTriplePack(9, "goblin_shaman", "goblin", 85, 80, 280, 240, 340, "goblin_archer"), drops: [{ item: "food_t2b", c: 7 }, { item: "junk_tooth", c: 5 }, { item: "essence_t2", c: 8 }, { item: "silver_t4", c: 9 }, { item: "ultra_mage_wep", c: 1100 }, { item: "rare_armor", c: 1600 }] },
+
+  // Map 3: strictly T7-T8 mobs
+  { id: "t7_abyssal_camp", name: "T7 Abyssal Camp (91–105)", tier: 7, mapId: "map3", minAlive: 9, tx: 34, ty: 12, radius: 460, hp: 380, maxHit: 40, xp: 640, gold: [220, 410], mobLv: 100, pack: buildSpreadTriplePack(9, "goblin_shaman", "goblin", 100, 95, 380, 325, 350, "goblin_archer"), drops: [{ item: "food_t3", c: 8 }, { item: "junk_bauble", c: 5 }, { item: "essence_t3", c: 8 }, { item: "ingot_t3", c: 9 }, { item: "ultra_mage_wep", c: 950 }, { item: "rare_armor", c: 1200 }] },
+  { id: "t8_elder_titan_camp", name: "T8 Elder Titan Sanctum (106–120)", tier: 8, mapId: "map3", minAlive: 9, tx: 85, ty: 32, radius: 460, hp: 520, maxHit: 54, xp: 920, gold: [320, 600], mobLv: 115, pack: buildSpreadTriplePack(9, "goblin", "goblin_shaman", 115, 110, 520, 450, 350, "goblin_archer"), drops: [{ item: "food_t3b", c: 8 }, { item: "junk_tooth", c: 5 }, { item: "ingot_t3", c: 8 }, { item: "shaft_t3", c: 9 }, { item: "ultra_melee_wep", c: 950 }, { item: "rare_armor", c: 1100 }] }
 ];
 
 const MAP_NODES = [
-  { id: "town", isTown: true, name: "Verdant Lobby", hp: 1, maxHit: 0, xp: 0, gold: [0, 0], mobLv: 100, drops: [] },
+  { id: "town", isTown: true, name: "Verdant Lobby", hp: 1, maxHit: 0, xp: 0, gold: [0, 0], mobLv: 12, drops: [] },
   ...MOB_CAMPS.map(c => ({ id: c.id, name: c.name, tier: c.tier, mapId: c.mapId, minAlive: c.minAlive, hp: c.hp, maxHit: c.maxHit, xp: c.xp, gold: c.gold, mobLv: c.mobLv, drops: c.drops }))
 ];
 
@@ -1172,7 +1178,6 @@ let gearSlotPopup = null;
 let marketFilterBaseId = null;
 let groundPatternCache = {};
 
-let skillCooldowns = { skill_1: 0, skill_2: 0 };
 let xpPopupTimer = null;
 let xpPopupVisible = false;
 let xpPopupSkillKey = null;
@@ -1209,6 +1214,7 @@ function makeBalancedCampMobs() {
       list.push({
         id: `${camp.id}_m${idx}`,
         campId: camp.id,
+        mapId: camp.mapId,
         tier: camp.tier,
         x: mx, y: my,
         main: !!p.main,
@@ -1227,6 +1233,12 @@ function makeBalancedCampMobs() {
 }
 let mobs = makeBalancedCampMobs();
 let activeMobIdx = 0;
+
+function isMobOnCurrentMap(m) {
+  if (!m) return false;
+  const mapId = m.mapId || (MOB_CAMPS.find(c => c.id === m.campId)?.mapId) || "map1";
+  return mapId === state.worldId && isTierAllowedOnMap(m.tier || 1, state.worldId);
+}
 
 function seededRand(seed) {
   const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
@@ -1472,7 +1484,7 @@ function getMobDisplayName(kind, tier = 1) {
 
 function openMobInspect(mobIdx) {
   const m = mobs[mobIdx];
-  if (!m || m.dead) return;
+  if (!m || m.dead || !isMobOnCurrentMap(m)) return;
   activeMobIdx = mobIdx;
   if (m.campId) state.campId = m.campId;
   const camp = MAP_NODES.find(c => c.id === m.campId) || MAP_NODES[1];
@@ -1499,7 +1511,7 @@ function closeMobInspect() { mobInspectModal = null; render(); }
 function attackInspectedMob() {
   if (!mobInspectModal) return;
   const idx = mobInspectModal.mobIdx;
-  if (typeof idx === "number" && mobs[idx] && !mobs[idx].dead) {
+  if (typeof idx === "number" && mobs[idx] && !mobs[idx].dead && isMobOnCurrentMap(mobs[idx])) {
     activeMobIdx = idx;
     if (mobs[idx].campId) state.campId = mobs[idx].campId;
   }
@@ -1614,10 +1626,15 @@ function checkGearInMarket(baseId) {
 function warpToWorld(worldId) {
   const dest = WORLDS.find(w => w.id === worldId) || WORLDS[0];
   state.worldId = dest.id;
-  state.campId = "town";
+  const firstCamp = MOB_CAMPS.find(c => c.mapId === dest.id);
+  state.campId = firstCamp ? firstCamp.id : "town";
   px = dest.townSpawn.x;
   py = dest.townSpawn.y;
   walkGoal = null; pendingTap = null; portalChooseModal = null; freeCam = false;
+  if (state.task?.type === "combat") {
+    state.task = null;
+    tickMs = 0;
+  }
   banner(`🌀 Warped to ${dest.name}!`);
   save(); render();
 }
@@ -1682,6 +1699,8 @@ function onArenaPointerUp(e) {
   }
 
   for (const lm of MAP_LANDMARKS) {
+    if (lm.mapId && lm.mapId !== state.worldId) continue;
+    if (!isTierAllowedOnMap(lm.tier || 1, state.worldId)) continue;
     if (Math.hypot(lm.x - wx, lm.y - wy) < 56) {
       if (lm.kind === "tower" && lm.recipeId) {
         walkGoal = { x: lm.x, y: lm.y + 38 };
@@ -1708,7 +1727,7 @@ function onArenaPointerUp(e) {
 
   for (let i = 0; i < mobs.length; i++) {
     const m = mobs[i];
-    if (!m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - wx, m.y - wy) < 38) {
+    if (!m.dead && isMobOnCurrentMap(m) && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - wx, m.y - wy) < 38) {
       openMobInspect(i); return;
     }
   }
@@ -1746,7 +1765,7 @@ function onArenaTouchEnd(e) {
 function lockNearestMob() {
   let bestIdx = -1, bestD = Infinity;
   mobs.forEach((m, i) => {
-    if (m.dead || isInsideSafeSkillZone(m.x, m.y, 12)) return;
+    if (m.dead || !isMobOnCurrentMap(m) || isInsideSafeSkillZone(m.x, m.y, 12)) return;
     const d = Math.hypot(m.x - px, m.y - py);
     if (d < bestD) { bestD = d; bestIdx = i; }
   });
@@ -1831,7 +1850,7 @@ function stats() {
 
 function mobsInRadius(radius = CIRCLE_RADIUS + 28) {
   return mobs
-    .filter(m => !m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - px, m.y - py) <= radius)
+    .filter(m => !m.dead && isMobOnCurrentMap(m) && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - px, m.y - py) <= radius)
     .sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))
     .slice(0, MAX_CIRCLE_TARGETS);
 }
@@ -1840,55 +1859,14 @@ function mobsInCircle() {
   return mobsInRadius(CIRCLE_RADIUS + 28);
 }
 
-function castActiveSkill(skillId) {
-  const sk = ACTIVE_SKILLS.find(s => s.id === skillId);
-  if (!sk) return false;
-  if (isInTown()) { banner("Leave town to hit mobs with skills."); return false; }
-  if ((skillCooldowns[skillId] || 0) > 0) {
-    banner(`${sk.name} cooldown: ${((skillCooldowns[skillId] || 0) / 1000).toFixed(1)}s.`);
-    return false;
-  }
-  const activeStyle = getEffectiveCombatStyle();
-  const reqCheck = checkStyleRequirement(activeStyle);
-  if (!reqCheck.ok) { banner(reqCheck.reason); return false; }
-
-  const targets = mobsInRadius(sk.radius);
-  if (!targets.length) { banner(`No mobs in ${sk.name} radius.`); return false; }
-
-  skillCooldowns[skillId] = sk.cdMs;
-  playerAttackAnim = 5;
-  spellBursts.push({ x: px, y: py, color: skillId === "skill_2" ? "#38bdf8" : "#fde047", radius: 18, life: 12 });
-
-  const fallbackCamp = MAP_NODES.find(c => !c.isTown) || MAP_NODES[1];
-  const st = stats();
-  const playerActor = { id: "player_main", name: state.name };
-  const playerLv = getCombatLevelForSkills(state.skills, activeStyle);
-
-  let killedCount = 0, rewardXp = 0, rewardGold = 0;
-  targets.forEach(tMob => {
-    const mobCamp = MAP_NODES.find(c => c.id === tMob.campId) || fallbackCamp;
-    const rawDmg = Math.max(4, Math.round((st.skillMax + Math.random() * st.autoMax) * sk.mult));
-    if (recordMobHit(tMob, mobCamp, playerActor, true, playerLv, rawDmg, activeStyle, reqCheck.runeId || null)) {
-      killedCount++;
-      rewardXp += Math.round((mobCamp.xp || 45) * 1.15);
-      rewardGold += mobCamp.gold[0] + Math.floor(Math.random() * (mobCamp.gold[1] - mobCamp.gold[0] + 1));
-    }
-  });
-
-  if (killedCount > 0) {
-    state.totalKills += killedCount;
-    state.gold += rewardGold;
-    grantCombatExp(activeStyle, rewardXp, 1);
-  }
-
-  banner(`${sk.icon} ${sk.name} hit ${targets.length}/${MAX_CIRCLE_TARGETS} mobs${killedCount ? ` (slain ${killedCount})` : ""}!`);
-  save(); render();
-  return true;
-}
-
 function startGatherTask(actionId) {
   const act = GATHER_ACTIONS.find(a => a.id === actionId);
   if (!act) return;
+  if (!isTierAllowedOnMap(act.tier, state.worldId)) {
+    const mapName = act.mapId === "map3" ? "Map 3" : act.mapId === "map2" ? "Map 2" : "Map 1";
+    banner(`${act.name} is only available in ${mapName}.`);
+    return;
+  }
   if (getPlayerLevelForSkill(act.skill) < act.reqLv) { banner(`Requires ${getSkillLabel(act.skill)} Lv.${act.reqLv}.`); return; }
   const tool = getBestTool(act.toolType);
   if (!tool) {
@@ -2040,10 +2018,11 @@ function reviveCampMob(m) {
 
 function advanceMobs(elapsedMs) {
   for (const m of mobs) {
-    if (isInsideSafeSkillZone(m.x, m.y, 24)) { m.dead = true; continue; }
+    if (!isTierAllowedOnMap(m.tier || 1, m.mapId || "map1") || isInsideSafeSkillZone(m.x, m.y, 24)) { m.dead = true; continue; }
     if (m.dead) { m.respawnMs = (m.respawnMs || MOB_RESPAWN_MS) - elapsedMs; if (m.respawnMs <= 0) reviveCampMob(m); }
   }
   for (const camp of MOB_CAMPS) {
+    if (!isTierAllowedOnMap(camp.tier, camp.mapId)) continue;
     const campMobs = mobs.filter(m => m.campId === camp.id && !isInsideSafeSkillZone(m.x, m.y, 24));
     let alive = campMobs.filter(m => !m.dead).length;
     for (const m of campMobs) {
@@ -2065,7 +2044,7 @@ function advanceBots(elapsedMs = 100) {
       else { b.x = gx; b.y = gy; b.isMoving = false; b.taskMs = 9000 + Math.random() * 8000; }
       continue;
     }
-    const mob = mobs.find(m => !m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - b.x, m.y - b.y) <= 210);
+    const mob = mobs.find(m => !m.dead && isMobOnCurrentMap(m) && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - b.x, m.y - b.y) <= 210);
     if (!mob) {
       b.moveAngle = (b.moveAngle || 0) + Math.PI * 0.65;
       const sp = b.role?.spread || 165;
@@ -2113,7 +2092,7 @@ function processOfflineIdle(now = Date.now()) {
   let statusText = state.afkMode ? "AFK active." : "Active / paused (0 pots consumed).";
 
   if (creditedMs > 0 && state.afkMode && state.task?.type === "combat") {
-    const camp = MAP_NODES.find(c => c.id === state.campId && !c.isTown) || MAP_NODES[1];
+    const camp = MAP_NODES.find(c => c.id === state.campId && !c.isTown && isTierAllowedOnMap(c.tier, state.worldId)) || MAP_NODES[1];
     const activeStyle = getEffectiveCombatStyle();
     const tickInterval = activeStyle === "mage" ? MAGE_ATTACK_INTERVAL_MS : DEFAULT_ATTACK_INTERVAL_MS;
     const possibleTicks = Math.floor(creditedMs / tickInterval);
@@ -2155,7 +2134,7 @@ function processOfflineIdle(now = Date.now()) {
     }
   } else if (creditedMs > 0 && state.afkMode && state.task?.type === "gather") {
     const act = GATHER_ACTIONS.find(a => a.id === state.task.actionId);
-    if (act && getBestTool(act.toolType)) {
+    if (act && isTierAllowedOnMap(act.tier, state.worldId) && getBestTool(act.toolType)) {
       const possibleTicks = Math.floor(creditedMs / act.ms);
       let executedTicks = 0;
       for (let t = 0; t < possibleTicks; t++) {
@@ -2240,7 +2219,7 @@ function getWorldAimAngle(x, y, styleKey) {
   if (styleKey === "range") {
     let best = null, bestD = Infinity;
     for (const m of mobs) {
-      if (m.dead || isInsideSafeSkillZone(m.x, m.y, 12)) continue;
+      if (m.dead || !isMobOnCurrentMap(m) || isInsideSafeSkillZone(m.x, m.y, 12)) continue;
       const d = Math.hypot(m.x - x, m.y - y);
       if (d < bestD) { bestD = d; best = m; }
     }
@@ -2429,9 +2408,10 @@ function drawArena() {
     ctx.fillStyle = "rgba(30,27,75,0.85)"; ctx.fill(); ctx.strokeStyle = p.color; ctx.lineWidth = 2.5; ctx.stroke();
   });
 
-  // Render landmarks belonging to active map tiers (Map 1: T1-T3, Map 2: T4-T6, Map 3: T7-T8)
+  // Render landmarks belonging strictly to active map tiers (Map 1: T1-T3, Map 2: T4-T6, Map 3: T7-T8)
   MAP_LANDMARKS.forEach(lm => {
     if (lm.mapId && lm.mapId !== world.id) return;
+    if (!isTierAllowedOnMap(lm.tier || 1, world.id)) return;
     if (lm.x < camX - 95 || lm.x > camX + visW + 95 || lm.y < camY - 95 || lm.y > camY + visH + 95) return;
     drawLandmark(ctx, lm);
   });
@@ -2462,7 +2442,7 @@ function drawArena() {
   });
 
   mobs.forEach((m, idx) => {
-    if (m.dead || isInsideSafeSkillZone(m.x, m.y, 12)) return;
+    if (m.dead || !isMobOnCurrentMap(m) || isInsideSafeSkillZone(m.x, m.y, 12)) return;
     if (m.x < camX - 60 || m.x > camX + visW + 60 || m.y < camY - 60 || m.y > camY + visH + 60) return;
     const maxHpVal = m.maxHp || camp.hp || 32;
     const ratio = Math.max(0, Math.min(1, (m.hp ?? maxHpVal) / Math.max(1, maxHpVal)));
@@ -2531,10 +2511,8 @@ function updateCombatHud(force = false) {
   const activeStyle = getEffectiveCombatStyle();
   const inRadCount = mobsInCircle().length;
   const inCombat = state.task?.type === "combat";
-  const cd1 = Math.ceil((skillCooldowns.skill_1 || 0) / 1000);
-  const cd2 = Math.ceil((skillCooldowns.skill_2 || 0) / 1000);
   const totalPots = getTotalSkillPotsInBag();
-  const key = `${world.id}|${activeStyle}|${state.shareExp}|${state.afkMode}|${state.afkPotCharges}|${totalPots}|${Math.round(px/TILE_W)}|${Math.round(py/TILE_H)}|${Math.round(camZoom*100)}|${freeCam}|${state.gold}|${state.totalKills}|${inCombat}|${inRadCount}|${cd1}|${cd2}`;
+  const key = `${world.id}|${activeStyle}|${state.shareExp}|${state.afkMode}|${state.afkPotCharges}|${totalPots}|${Math.round(px/TILE_W)}|${Math.round(py/TILE_H)}|${Math.round(camZoom*100)}|${freeCam}|${state.gold}|${state.totalKills}|${inCombat}|${inRadCount}`;
   if (!force && key === lastHudKey) return;
   lastHudKey = key;
   render();
@@ -2544,9 +2522,6 @@ function stepTick() {
   const isAfkTick = Boolean(state.afkMode);
   const mult = isAfkTick ? IDLE_EFFICIENCY : (document.visibilityState === "visible" ? 1.15 : 1.0);
   let changed = false;
-
-  skillCooldowns.skill_1 = Math.max(0, (skillCooldowns.skill_1 || 0) - 100);
-  skillCooldowns.skill_2 = Math.max(0, (skillCooldowns.skill_2 || 0) - 100);
 
   const chatUpdated = advanceLiveChatClock(100);
   advanceLandmarks(100);
@@ -2564,6 +2539,11 @@ function stepTick() {
   if (state.task?.type === "gather") {
     const act = GATHER_ACTIONS.find(a => a.id === state.task.actionId);
     if (act) {
+      if (!isTierAllowedOnMap(act.tier, state.worldId)) {
+        state.task = null; tickMs = 0;
+        banner(`${act.name} is not on this map.`);
+        render(); return;
+      }
       if (!getBestTool(act.toolType)) {
         state.task = null; tickMs = 0;
         banner(act.toolType === "pickaxe" ? "Need a Pickaxe to mine!" : "Need a Hatchet/Axe to chop trees!");
@@ -2599,7 +2579,7 @@ function stepTick() {
   }
 
   if (state.task?.type === "combat" && !isInTown()) {
-    const fallbackCamp = MAP_NODES.find(c => !c.isTown) || MAP_NODES[1];
+    const fallbackCamp = MAP_NODES.find(c => !c.isTown && isTierAllowedOnMap(c.tier, state.worldId)) || MAP_NODES[1];
     const st = stats();
     const activeStyle = getEffectiveCombatStyle();
     state.style = activeStyle;
@@ -2728,8 +2708,6 @@ function renderCombat(m) {
   const activeStyle = getEffectiveCombatStyle();
   const inRadCount = mobsInCircle().length;
   const inCombat = state.task?.type === "combat";
-  const cd1 = Math.ceil((skillCooldowns.skill_1 || 0) / 1000);
-  const cd2 = Math.ceil((skillCooldowns.skill_2 || 0) / 1000);
   const totalPots = getTotalSkillPotsInBag();
   const activePotSpec = SKILL_POTION_TIERS[state.afkPotId] || SKILL_POTION_TIERS.pot_t1;
 
@@ -2826,20 +2804,10 @@ function renderCombat(m) {
           </div>
 
           <div class="flex flex-col items-center gap-1.5">
-            <div class="flex items-center gap-1.5">
-              <button onclick="toggleAfkMode()" class="${state.afkMode ? "pot-btn" : "bg-slate-900/90 border border-emerald-400/50"} px-2.5 h-11 rounded-full flex flex-col items-center justify-center text-white shadow-lg">
-                <span class="text-sm leading-none">🧪</span>
-                <span class="text-[8px] font-extrabold mt-0.5">${state.afkMode ? `AFK ${state.afkPotCharges}t` : `AFK ×${totalPots}`}</span>
-              </button>
-              <button onclick="castActiveSkill('skill_1')" class="skill-btn w-11 h-11 rounded-full flex flex-col items-center justify-center text-white shadow-lg">
-                <span class="text-sm leading-none">⚡</span>
-                <span class="text-[8px] font-extrabold mt-0.5">${cd1 > 0 ? `${cd1}s` : "Cleave"}</span>
-              </button>
-              <button onclick="castActiveSkill('skill_2')" class="skill-btn w-11 h-11 rounded-full flex flex-col items-center justify-center text-white shadow-lg">
-                <span class="text-sm leading-none">💥</span>
-                <span class="text-[8px] font-extrabold mt-0.5">${cd2 > 0 ? `${cd2}s` : "Nova"}</span>
-              </button>
-            </div>
+            <button onclick="toggleAfkMode()" class="${state.afkMode ? "pot-btn" : "bg-slate-900/90 border border-emerald-400/50"} px-3 h-11 rounded-full flex items-center justify-center gap-1.5 text-white shadow-lg">
+              <span class="text-sm leading-none">🧪</span>
+              <span class="text-[10px] font-extrabold">${state.afkMode ? `AFK (${state.afkPotCharges}t)` : `AFK ×${totalPots}`}</span>
+            </button>
             <button onclick="toggleAttack()" class="${inCombat ? "stop-btn" : "atk-btn"} w-20 h-20 rounded-full flex flex-col items-center justify-center text-yellow-200 shadow-2xl">
               <span class="text-2xl leading-none">${inCombat ? "🛑" : "⚔️"}</span>
               <span class="text-[11px] font-extrabold mt-1">${inCombat ? "Stop" : "Attack"}</span>
@@ -2868,7 +2836,8 @@ function toggleAttack() {
     save(); render(); return;
   }
   if (isInTown()) {
-    const dest = MOB_CAMPS[0] ? tileToWorld(MOB_CAMPS[0].tx, MOB_CAMPS[0].ty) : { x: 820, y: 740 };
+    const mapCamp = MOB_CAMPS.find(c => c.mapId === state.worldId && isTierAllowedOnMap(c.tier, state.worldId)) || MOB_CAMPS[0];
+    const dest = mapCamp ? tileToWorld(mapCamp.tx, mapCamp.ty) : { x: 820, y: 740 };
     walkGoal = dest; freeCam = false;
     banner("🏃 Moving out of safe zone...");
     render(); return;
@@ -3120,32 +3089,34 @@ function renderBag(m) {
 function renderSkills(m) {
   const sub = state.skillSubTab || "melee";
   const isGathering = state.task?.type === "gather";
+  const curWorld = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
 
   const skillChips = ALL_SKILL_KEYS.map(k => {
     const cap = ["melee", "range", "mage", "def", "hp"].includes(k) ? MAX_COMBAT_LV : MAX_SKILL_LV;
     const lv = lvFromXp(k === "melee" ? getCombatSkillXp(k) : (state.skills[k] || 0), cap);
-    return `<div class="px-2 py-1 rounded-lg bg-black/40 border border-amber-900/35 text-[10px] font-bold flex justify-between"><span>${getSkillLabel(k)}</span><span class="text-amber-300">Lv.${lv}/${cap}</span></div>`;
+    return `<div class="px-2 py-1 rounded-lg bg-black/40 border border-amber-900/35 text-[10px] font-bold flex items-center justify-between gap-1.5"><span class="truncate">${getSkillLabel(k)}</span><span class="text-amber-300 shrink-0">Lv.${lv}/${cap}</span></div>`;
   }).join("");
 
-  const gatherCards = GATHER_ACTIONS.filter(a => a.styleKey === sub).map(a => {
-    const curLv = getPlayerLevelForSkill(a.skill);
-    const unlocked = curLv >= a.reqLv;
-    const tool = getBestTool(a.toolType);
-    const activeHere = isGathering && state.task.actionId === a.id;
-    const yieldQty = getGatherYieldQty(a);
-    const mapLabel = a.mapId === "map3" ? "Map 3" : a.mapId === "map2" ? "Map 2" : "Map 1";
-    return `
-      <div class="p-2.5 rounded-xl bg-black/40 border ${activeHere ? "border-emerald-400" : "border-amber-900/35"} flex items-center justify-between gap-2">
-        <div>
-          <div class="font-bold text-slate-100">${ITEMS[a.outId]?.icon || "⛏️"} ${a.name} • <span class="text-amber-300">${mapLabel}</span></div>
-          <div class="text-[10px] text-slate-300">Req ${getSkillLabel(a.skill)} Lv.${a.reqLv} • +${a.xp} XP • ${yieldQty}x ${ITEMS[a.outId]?.name || a.outId}${tool ? ` (${tool.name})` : " (No Tool!)"}</div>
+  const gatherCards = GATHER_ACTIONS
+    .filter(a => a.styleKey === sub && a.mapId === state.worldId && isTierAllowedOnMap(a.tier, state.worldId))
+    .map(a => {
+      const curLv = getPlayerLevelForSkill(a.skill);
+      const unlocked = curLv >= a.reqLv;
+      const tool = getBestTool(a.toolType);
+      const activeHere = isGathering && state.task.actionId === a.id;
+      const yieldQty = getGatherYieldQty(a);
+      return `
+        <div class="p-2.5 rounded-xl bg-black/40 border ${activeHere ? "border-emerald-400" : "border-amber-900/35"} flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-100 truncate">${ITEMS[a.outId]?.icon || "⛏️"} ${a.name}</div>
+            <div class="text-[10px] text-slate-300 truncate">Req Lv.${a.reqLv} • +${a.xp} XP • ${yieldQty}x ${ITEMS[a.outId]?.name || a.outId}${tool ? ` • ${tool.name}` : " • No Tool"}</div>
+          </div>
+          ${activeHere
+            ? `<button onclick="stopGatherTask()" class="px-3 py-1.5 rounded-xl bg-rose-700 text-white font-extrabold text-[10px] shrink-0">Stop</button>`
+            : `<button onclick="startGatherTask('${a.id}')" class="px-3 py-1.5 rounded-xl ${unlocked && tool ? "bg-emerald-700 text-emerald-100" : "bg-slate-800 text-slate-400"} font-extrabold text-[10px] shrink-0">${unlocked ? (tool ? "Gather" : "No Tool") : `Lv.${a.reqLv}`}</button>`}
         </div>
-        ${activeHere
-          ? `<button onclick="stopGatherTask()" class="px-3 py-1.5 rounded-xl bg-rose-700 text-white font-extrabold text-[10px] shrink-0">Stop</button>`
-          : `<button onclick="startGatherTask('${a.id}')" class="px-3 py-1.5 rounded-xl ${unlocked && tool ? "bg-emerald-700 text-emerald-100" : "bg-slate-800 text-slate-400"} font-extrabold text-[10px] shrink-0">${unlocked ? (tool ? "Gather" : "Need Tool") : `Lv.${a.reqLv}`}</button>`}
-      </div>
-    `;
-  }).join("");
+      `;
+    }).join("");
 
   const craftCards = CRAFT_RECIPES.filter(r => r.styleKey === sub).map(r => {
     const curLv = getPlayerLevelForSkill(r.skill);
@@ -3153,9 +3124,9 @@ function renderSkills(m) {
     const ok = curLv >= r.reqLv && have >= r.inQty;
     return `
       <div class="p-2.5 rounded-xl bg-black/40 border border-amber-900/35 flex items-center justify-between gap-2">
-        <div>
-          <div class="font-bold text-slate-100">${ITEMS[r.outId]?.icon || "⚒️"} ${r.name}</div>
-          <div class="text-[10px] text-slate-300">${getSkillLabel(r.skill)} Lv.${r.reqLv} • Use ${r.inQty}x ${ITEMS[r.inId]?.name} (have ${have}) • +${r.xp} XP</div>
+        <div class="min-w-0">
+          <div class="font-bold text-slate-100 truncate">${ITEMS[r.outId]?.icon || "⚒️"} ${r.name}</div>
+          <div class="text-[10px] text-slate-300 truncate">${getSkillLabel(r.skill)} Lv.${r.reqLv} • ${r.inQty}x ${ITEMS[r.inId]?.name} (${have}) • +${r.xp} XP</div>
         </div>
         <button onclick="craftRecipe('${r.id}')" class="px-3 py-1.5 rounded-xl ${ok ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-400"} font-extrabold text-[10px] shrink-0">Make</button>
       </div>
@@ -3179,7 +3150,10 @@ function renderSkills(m) {
       </div>
 
       <div class="mmo-card rounded-2xl p-2.5 space-y-1.5">
-        <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">8 Tiers • 8 Rocks & 8 Trees (1–120)</div>
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">${curWorld.name.split(" (")[0]} Nodes</span>
+          <span class="text-[10px] font-bold text-slate-400">Tiers ${curWorld.tiers.map(t => `T${t}`).join(", ")}</span>
+        </div>
         ${gatherCards}
       </div>
 
@@ -3232,7 +3206,7 @@ function renderMenu(m) {
                   <div class="font-bold text-slate-100">${q.title}</div>
                   <div class="text-[10px] text-slate-300">${q.desc} • <span class="text-amber-300">${q.rew}</span></div>
                 </div>
-                <button onclick="${ready ? `state.questsDone.push('${q.id}');(${q.claim.toString()})(state);save();render();` : ""}" class="px-2.5 py-1.5 rounded-xl ${done ? "bg-emerald-900/60 text-emerald-300" : ready ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-400"} font-extrabold text-[10px] shrink-0">${done ? "Done" : ready ? "Claim" : "Active"}</button>
+                <button onclick="${ready ? `state.questsDone.push('${q.id}');(${q.claim.toString()})(state);save();render();` : ""}" class="px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold shrink-0 ${done ? "bg-emerald-900/60 text-emerald-300" : ready ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-400"}">${done ? "Claimed" : ready ? "Claim" : "In Progress"}</button>
               </div>
             `;
           }).join("")}
@@ -3243,42 +3217,41 @@ function renderMenu(m) {
         <div class="mmo-card rounded-2xl p-2.5 space-y-2">
           <div class="flex items-center justify-between">
             <span class="font-extrabold text-sm text-amber-400">⚖️ General Market</span>
-            ${marketFilterBaseId ? `<button onclick="marketFilterBaseId=null;render();" class="text-[10px] text-amber-300 underline">Show All</button>` : ""}
+            <span class="text-xs font-extrabold text-amber-300">💰 ${state.gold.toLocaleString()}g</span>
           </div>
-          ${listings.map(x => {
-            const it = ITEMS[x.itemId];
-            return `
-              <div class="p-2 rounded-xl bg-black/40 border border-amber-900/35 flex items-center justify-between gap-2">
-                <div>
-                  <div class="font-bold text-slate-100">${it?.icon || "📦"} ${x.qty}× ${it?.name || x.itemId}</div>
-                  <div class="text-[10px] text-slate-300">${x.note}</div>
-                </div>
-                <button onclick="buyMarketListing('${x.id}')" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-[10px] shrink-0">${x.price}g</button>
+          ${marketFilterBaseId ? `<button onclick="marketFilterBaseId=null;render();" class="px-2 py-1 rounded bg-slate-800 text-[10px] font-bold text-amber-200">Show All Listings ✕</button>` : ""}
+          ${listings.map(l => `
+            <div class="p-2 rounded-xl bg-black/40 border border-amber-900/35 flex items-center justify-between gap-2">
+              <div>
+                <div class="font-bold text-slate-100">${ITEMS[l.itemId]?.icon || "📦"} ${l.qty}x ${ITEMS[l.itemId]?.name || l.itemId}</div>
+                <div class="text-[10px] text-slate-400">${l.note}</div>
               </div>
-            `;
-          }).join("")}
+              <button onclick="buyMarketListing('${l.id}')" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-[10px] shrink-0">${l.price}g</button>
+            </div>
+          `).join("")}
         </div>
       ` : ""}
 
       ${sec === "style" ? `
-        <div class="mmo-card rounded-2xl p-2.5 space-y-2">
+        <div class="mmo-card rounded-2xl p-2.5 space-y-2.5">
           <div class="font-extrabold text-sm text-amber-400">🎨 Character Look</div>
-          <div class="grid grid-cols-5 gap-1">
-            ${TUNIC_COLORS.map(tc => `<button onclick="state.appearance.tunicColor='${tc.id}';save();render();" style="background:${tc.id}" class="h-8 rounded-lg border ${app.tunicColor === tc.id ? "border-white scale-105" : "border-black/50"}"></button>`).join("")}
+          <div class="space-y-1">
+            <div class="text-[10px] font-bold text-slate-300">Tunic Color</div>
+            <div class="flex gap-1.5">${TUNIC_COLORS.map(c => `<button onclick="state.appearance.tunicColor='${c.id}';save();render();" style="background:${c.id}" class="w-7 h-7 rounded-lg border-2 ${app.tunicColor === c.id ? "border-amber-300 scale-105" : "border-black/50"}"></button>`).join("")}</div>
           </div>
-          <div class="grid grid-cols-5 gap-1">
-            ${HAIR_COLORS.map(hc => `<button onclick="state.appearance.hairColor='${hc.id}';save();render();" style="background:${hc.id}" class="h-8 rounded-lg border ${app.hairColor === hc.id ? "border-white scale-105" : "border-black/50"}"></button>`).join("")}
+          <div class="space-y-1">
+            <div class="text-[10px] font-bold text-slate-300">Hair Color</div>
+            <div class="flex gap-1.5">${HAIR_COLORS.map(c => `<button onclick="state.appearance.hairColor='${c.id}';save();render();" style="background:${c.id}" class="w-7 h-7 rounded-lg border-2 ${app.hairColor === c.id ? "border-amber-300 scale-105" : "border-black/50"}"></button>`).join("")}</div>
           </div>
-          <button onclick="state.appearance.cloak=!state.appearance.cloak;save();render();" class="w-full py-2 rounded-xl bg-slate-900 border border-amber-500/40 text-amber-200 font-extrabold">Cloak: ${app.cloak ? "ON" : "OFF"}</button>
+          <button onclick="toggleXpPopup()" class="w-full py-2 rounded-xl bg-slate-900 border border-amber-500/40 text-amber-200 font-extrabold text-[11px]">XP Toast Popup: ${state.showXp ? "ON" : "OFF"}</button>
         </div>
       ` : ""}
 
       ${sec === "social" ? `
         <div class="mmo-card rounded-2xl p-2.5 space-y-2">
           <div class="font-extrabold text-sm text-amber-400">👥 Party & Friends</div>
-          <div class="text-[11px] text-slate-200">Party (${(state.party || []).length}/4): ${(state.party || []).join(", ") || "None"}</div>
-          <div class="text-[11px] text-slate-200">Friends: ${(state.friends || []).join(", ") || "None"}</div>
-          <button onclick="toggleXpPopup()" class="w-full py-2 rounded-xl bg-slate-900 border border-amber-500/40 text-amber-200 font-extrabold">XP Popups: ${state.showXp ? "ON" : "OFF"}</button>
+          <div class="text-[11px] text-slate-200"><b>Party (${state.party.length}/4):</b> ${state.party.length ? state.party.join(", ") : "None yet — tap any player on the map."}</div>
+          <div class="text-[11px] text-slate-200"><b>Friends:</b> ${state.friends.length ? state.friends.join(", ") : "None yet."}</div>
         </div>
       ` : ""}
     </div>
@@ -3286,22 +3259,14 @@ function renderMenu(m) {
 }
 
 processOfflineIdle(Date.now());
+playerHp = stats().maxHp;
 setTab("combat");
+if (pendingRecap && (pendingRecap.awayMs >= 10000)) showRecapModal(pendingRecap);
 if (!state.starterDone) {
   const sm = document.getElementById("starter-modal");
   if (sm) sm.classList.remove("hidden");
 }
-if (pendingRecap && (pendingRecap.awayMs >= 5000)) {
-  showRecapModal(pendingRecap);
-}
-setInterval(() => {
-  state.lastActiveAt = Date.now();
-  stepTick();
-}, 100);
-window.addEventListener("beforeunload", () => {
-  state.lastActiveAt = Date.now();
-  save();
-});
+setInterval(stepTick, 100);
 </script>
 </body>
 </html>
