@@ -63,9 +63,11 @@
   </nav>
 
 <script>
-const MAX_SKILL_LV = 120;
+const MAX_SKILL_LV = 250;
 const MAX_COMBAT_LV = 250;
+const SOFT_LEVEL_CAP = 250;
 const IDLE_CAP_MS = 12 * 60 * 60 * 1000;
+const IDLE_EFFICIENCY = 0.70;
 const MOB_RESPAWN_MS = 1800;
 const NODE_DEPLETE_MS = 2200;
 const CHAT_INTERVAL_MS = 18000;
@@ -97,12 +99,64 @@ function tileToWorld(tx, ty) {
   };
 }
 
+// Tuned for ~7 days at 12h/day idle (~84 idle hours) to hit Lv. 100 combat within a 250 soft cap
 const XP_CURVE = [0, 0];
-for (let l = 2; l <= MAX_COMBAT_LV; l++) XP_CURVE.push(Math.floor(115 * Math.pow(l - 1, 2.15)));
-function lvFromXp(xp, cap = MAX_COMBAT_LV) {
+for (let l = 2; l <= SOFT_LEVEL_CAP; l++) {
+  const step = Math.floor(145 * Math.pow(l - 1, 2.38) + Math.pow(Math.max(0, l - 55), 3.05) * 3.2);
+  XP_CURVE.push(XP_CURVE[l - 1] + step);
+}
+function lvFromXp(xp, cap = SOFT_LEVEL_CAP) {
   const safe = typeof xp === "number" && !Number.isNaN(xp) ? xp : 0;
   for (let l = cap; l >= 1; l--) if (safe >= XP_CURVE[l]) return l;
   return 1;
+}
+
+const SPELL_PROFILES = {
+  ember: {
+    id: "ember",
+    name: "Ember Bolt",
+    shape: "bolt",
+    core: "#fde047",
+    primary: "#fb923c",
+    secondary: "#ea580c",
+    burst: "#fb923c"
+  },
+  storm: {
+    id: "storm",
+    name: "Storm Lance",
+    shape: "lightning",
+    core: "#f8fafc",
+    primary: "#38bdf8",
+    secondary: "#0284c7",
+    burst: "#7dd3fc"
+  },
+  arcane: {
+    id: "arcane",
+    name: "Arcane Pulse",
+    shape: "orb",
+    core: "#f0abfc",
+    primary: "#e879f9",
+    secondary: "#a855f7",
+    burst: "#c084fc"
+  },
+  frost: {
+    id: "frost",
+    name: "Frost Shard",
+    shape: "shard",
+    core: "#ffffff",
+    primary: "#2dd4bf",
+    secondary: "#0d9488",
+    burst: "#5eead4"
+  }
+};
+
+function getActiveSpellProfile(runeId = null) {
+  if (runeId === "rune_t2") return SPELL_PROFILES.storm;
+  if (runeId === "rune_t3") return SPELL_PROFILES.arcane;
+  if (runeId === "rune_frost") return SPELL_PROFILES.frost;
+  const wep = getEquippedWeapon();
+  if (wep?.item?.spellId && SPELL_PROFILES[wep.item.spellId]) return SPELL_PROFILES[wep.item.spellId];
+  return SPELL_PROFILES.ember;
 }
 
 const STYLES = {
@@ -176,10 +230,10 @@ const TIER_PALETTES = {
     T5: { primary: "#312e81", secondary: "#1e1b4b", trim: "#c084fc", blade: "#a855f7" }
   },
   mage: {
-    T1: { primary: "#7c583a", secondary: "#573c26", trim: "#d6b892", blade: "#f97316" },
+    T1: { primary: "#7c583a", secondary: "#573c26", trim: "#d6b892", blade: "#fb923c" },
     T2: { primary: "#1d4ed8", secondary: "#1e3a8a", trim: "#93c5fd", blade: "#38bdf8" },
-    T3: { primary: "#5b21b6", secondary: "#3b0764", trim: "#facc15", blade: "#a855f7" },
-    T4: { primary: "#312e81", secondary: "#1e1b4b", trim: "#38bdf8", blade: "#67e8f9" },
+    T3: { primary: "#5b21b6", secondary: "#3b0764", trim: "#facc15", blade: "#e879f9" },
+    T4: { primary: "#312e81", secondary: "#1e1b4b", trim: "#38bdf8", blade: "#2dd4bf" },
     T5: { primary: "#1e1b4b", secondary: "#090d16", trim: "#e879f9", blade: "#f0abfc" }
   }
 };
@@ -214,6 +268,7 @@ function shadeHex(hex, amt) {
   return (shadeCache[key] = `rgb(${r}, ${g}, ${b})`);
 }
 
+// Non-gem RuneScape-inspired item names: alloys, catalysts, cores, limbs, and reagents
 const ITEMS = {
   log_t1: { name: "T1 Ash Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 1, val: 6 },
   log_t1b: { name: "T1 Willow Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 8, val: 10 },
@@ -222,20 +277,20 @@ const ITEMS = {
   log_t3: { name: "T3 Ironwood Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 35, val: 36 },
   log_t3b: { name: "T3 Cinder Oak Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 45, val: 48 },
 
-  ore_t1: { name: "T1 Rough Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 1, val: 7 },
-  ore_t1b: { name: "T1 Tin Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 8, val: 11 },
-  ore_t2: { name: "T2 Dense Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 15, val: 18 },
-  ore_t2b: { name: "T2 Iron Vein Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 24, val: 26 },
-  ore_t3: { name: "T3 Cobalt Ore", icon: "🔷", cat: "Resource", skillKey: "mining", reqLv: 35, val: 42 },
-  ore_t3b: { name: "T3 Pyrite Ore", icon: "🔶", cat: "Resource", skillKey: "mining", reqLv: 45, val: 56 },
+  ore_t1: { name: "T1 Rough Alloy Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 1, val: 7 },
+  ore_t1b: { name: "T1 Tin Vein Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 8, val: 11 },
+  ore_t2: { name: "T2 Dense Flux Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 15, val: 18 },
+  ore_t2b: { name: "T2 Tempered Iron Ore", icon: "🪨", cat: "Resource", skillKey: "mining", reqLv: 24, val: 26 },
+  ore_t3: { name: "T3 Cobalt Vein Ore", icon: "🔷", cat: "Resource", skillKey: "mining", reqLv: 35, val: 42 },
+  ore_t3b: { name: "T3 Pyrite Spark Ore", icon: "🔶", cat: "Resource", skillKey: "mining", reqLv: 45, val: 56 },
 
-  bar_t1: { name: "T1 Bronze Bar", icon: "🟧", cat: "Resource", skillKey: "smithing", reqLv: 1, val: 20 },
-  bar_t2: { name: "T2 Steel Bar", icon: "⬜", cat: "Resource", skillKey: "smithing", reqLv: 15, val: 52 },
-  bar_t3: { name: "T3 Cobalt Bar", icon: "🟦", cat: "Resource", skillKey: "smithing", reqLv: 35, val: 120 },
+  bar_t1: { name: "T1 Bronze Alloy Bar", icon: "🟧", cat: "Resource", skillKey: "smithing", reqLv: 1, val: 22 },
+  bar_t2: { name: "T2 Tempered Steel Bar", icon: "⬜", cat: "Resource", skillKey: "smithing", reqLv: 15, val: 58 },
+  bar_t3: { name: "T3 Cobalt Core Bar", icon: "🟦", cat: "Resource", skillKey: "smithing", reqLv: 35, val: 135 },
 
   limb_t1: { name: "T1 Ash Bow Limb", icon: "🪵", cat: "Resource", skillKey: "crafting", reqLv: 1, val: 14 },
   limb_t2: { name: "T2 Birch Bow Limb", icon: "🪵", cat: "Resource", skillKey: "crafting", reqLv: 15, val: 34 },
-  charm_lucky: { name: "Lucky Prospect Charm", icon: "🍀", cat: "Special", skillKey: "crafting", tier: "T2", reqLv: 18, val: 160 },
+  charm_lucky: { name: "Gale Catalyst Charm", icon: "🍀", cat: "Special", skillKey: "crafting", tier: "T2", reqLv: 18, val: 180 },
 
   fish_t1: { name: "Raw Minnow", icon: "🐟", cat: "Resource", skillKey: "fishing", reqLv: 1, val: 5 },
   fish_t1b: { name: "Raw Bluegill", icon: "🐟", cat: "Resource", skillKey: "fishing", reqLv: 7, val: 9 },
@@ -256,8 +311,10 @@ const ITEMS = {
   herb_t2: { name: "Moonlily", icon: "🤍", cat: "Resource", skillKey: "herbalism", reqLv: 15, val: 28 },
   arrow_t1: { name: "T1 Bronze Arrows", icon: "➶", cat: "Ammo", skillKey: "range", reqLv: 1, ammoType: "arrow", val: 12 },
   arrow_t2: { name: "T2 Steel Arrows", icon: "➶", cat: "Ammo", skillKey: "range", reqLv: 15, ammoType: "arrow", val: 24 },
-  rune_t1: { name: "T1 Ember Runes", icon: "🔥", cat: "Rune", skillKey: "mage", reqLv: 1, val: 14 },
-  rune_t2: { name: "T2 Storm Runes", icon: "⚡", cat: "Rune", skillKey: "mage", reqLv: 15, val: 26 },
+  rune_t1: { name: "Ember Catalyst Rune", icon: "🔥", cat: "Rune", skillKey: "mage", reqLv: 1, val: 14 },
+  rune_t2: { name: "Storm Catalyst Rune", icon: "⚡", cat: "Rune", skillKey: "mage", reqLv: 15, val: 26 },
+  rune_t3: { name: "Arcane Pulse Rune", icon: "🌀", cat: "Rune", skillKey: "mage", reqLv: 30, val: 44 },
+  rune_frost: { name: "Frost Shard Rune", icon: "❄️", cat: "Rune", skillKey: "mage", reqLv: 22, val: 34 },
 
   bow_t1: { name: "T1 Hunter Bow", icon: "🏹", cat: "Weapon", skillKey: "range", styleType: "range", ammoType: "arrow", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 6, val: 65 },
   rbody_t1: { name: "T1 Leather Jerkin", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T1", reqLv: 1, bar: "bar_t1", def: 7, atk: 5, val: 60 },
@@ -278,9 +335,9 @@ const ITEMS = {
   body_t3: { name: "T3 Cobalt Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T3", reqLv: 35, bar: "bar_t3", def: 44, str: 22, val: 460 },
   legs_t3: { name: "T3 Cobalt Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T3", reqLv: 35, bar: "bar_t3", def: 35, str: 18, val: 410 },
 
-  wand_t1: { name: "T1 Ember Wand", icon: "🪄", cat: "Weapon", skillKey: "mage", styleType: "mage", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 7, val: 65 },
+  wand_t1: { name: "T1 Ember Wand", icon: "🪄", cat: "Weapon", skillKey: "mage", styleType: "mage", spellId: "ember", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 7, val: 65 },
   mbody_t1: { name: "T1 Apprentice Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T1", reqLv: 1, bar: "bar_t1", def: 6, atk: 6, val: 60 },
-  staff_t2: { name: "T2 Mystic Crystal Staff", icon: "🔮", cat: "Weapon", skillKey: "mage", styleType: "mage", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 19, val: 175 },
+  staff_t2: { name: "T2 Storm Conduit Staff", icon: "🔮", cat: "Weapon", skillKey: "mage", styleType: "mage", spellId: "storm", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 19, val: 175 },
   mbody_t2: { name: "T2 Mystic Blue Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T2", reqLv: 15, bar: "bar_t2", def: 16, atk: 16, val: 180 },
   mbody_t3: { name: "T3 Enchanted Violet Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T3", reqLv: 35, bar: "bar_t3", def: 32, atk: 32, val: 440 },
 
@@ -319,15 +376,16 @@ function buildSpreadTriplePack(clusterCount, mainKind, sideKind, mainLv, sideLv,
   return pack;
 }
 
+// Grindy RuneScape-style drop rates: supplies roll modestly, upgrade bars are uncommon, rare items are low-odds chases
 const MOB_CAMPS = [
-  { id: "t1_meadow", name: "T1 Meadow Camp", tier: 1, minAlive: 9, tx: 32, ty: 34, radius: 520, hp: 30, maxHit: 3, xp: 42, gold: [10, 22], mobLv: 8, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 8, 6, 30, 24, 380), drops: [{ item: "food_t1", c: 6 }, { item: "bar_t1", c: 12 }, { item: "rbody_t1", c: 28 }, { item: "bow_t1", c: 34 }, { item: "arrow_t1", c: 38 }, { item: "rare_pet", c: 900 }] },
-  { id: "t1_slayer", name: "T1 Slayer Outskirts", tier: 1, minAlive: 9, tx: 36, ty: 68, radius: 520, hp: 32, maxHit: 4, xp: 45, gold: [12, 24], mobLv: 10, pack: buildSpreadTriplePack(9, "imp", "fizzik", 10, 8, 32, 26, 380), drops: [{ item: "food_t1", c: 6 }, { item: "arrow_t1", c: 14 }, { item: "wep_t1", c: 32 }] },
-  { id: "t1_east_glade", name: "T1 Sunlit Glade", tier: 1, minAlive: 9, tx: 72, ty: 24, radius: 520, hp: 36, maxHit: 4, xp: 50, gold: [14, 28], mobLv: 12, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 13, 12, 36, 30, 380), drops: [{ item: "food_t1b", c: 7 }, { item: "bar_t1", c: 12 }, { item: "shield_t1", c: 35 }] },
-  { id: "t2_ridge_north", name: "T2 Highland Ridge", tier: 2, minAlive: 9, tx: 48, ty: 16, radius: 540, hp: 62, maxHit: 7, xp: 85, gold: [24, 48], mobLv: 22, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 22, 18, 62, 50, 400), drops: [{ item: "bar_t2", c: 11 }, { item: "food_t2", c: 7 }, { item: "rbody_t2", c: 42 }, { item: "bow_t2", c: 48 }] },
-  { id: "t2_south_crag", name: "T2 South Crag", tier: 2, minAlive: 9, tx: 14, ty: 66, radius: 540, hp: 66, maxHit: 8, xp: 90, gold: [26, 52], mobLv: 25, pack: buildSpreadTriplePack(9, "blorch", "imp", 25, 20, 66, 54, 400), drops: [{ item: "bar_t2", c: 11 }, { item: "food_t2b", c: 7 }, { item: "wep_t2", c: 45 }] },
-  { id: "t3_outpost_north", name: "T3 Northern Outpost", tier: 3, minAlive: 9, tx: 16, ty: 15, radius: 560, hp: 98, maxHit: 11, xp: 140, gold: [45, 85], mobLv: 34, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 34, 31, 98, 82, 420), drops: [{ item: "bar_t3", c: 12 }, { item: "food_t3", c: 8 }, { item: "rbody_t3", c: 55 }, { item: "rare_blade", c: 180 }] },
-  { id: "t3_ash_badlands", name: "T3 Ashen Badlands", tier: 3, minAlive: 9, tx: 84, ty: 56, radius: 560, hp: 106, maxHit: 12, xp: 155, gold: [50, 95], mobLv: 38, pack: buildSpreadTriplePack(9, "imp", "blorch", 38, 36, 106, 94, 420), drops: [{ item: "bar_t3", c: 12 }, { item: "food_t3b", c: 8 }, { item: "wep_t3", c: 52 }, { item: "rare_blade", c: 180 }] },
-  { id: "t3_highland_crest", name: "T3 Highland Bastion", tier: 3, minAlive: 9, tx: 84, ty: 14, radius: 560, hp: 115, maxHit: 13, xp: 170, gold: [55, 105], mobLv: 42, pack: buildSpreadTriplePack(9, "blorch", "imp", 42, 39, 115, 98, 420), drops: [{ item: "bar_t3", c: 12 }, { item: "food_t3", c: 8 }, { item: "rbody_t3", c: 50 }, { item: "rare_blade", c: 165 }] }
+  { id: "t1_meadow", name: "T1 Meadow Camp", tier: 1, minAlive: 9, tx: 32, ty: 34, radius: 520, hp: 30, maxHit: 3, xp: 42, gold: [10, 22], mobLv: 8, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 8, 6, 30, 24, 380), drops: [{ item: "food_t1", c: 12 }, { item: "bar_t1", c: 38 }, { item: "rbody_t1", c: 75 }, { item: "bow_t1", c: 90 }, { item: "arrow_t1", c: 55 }, { item: "rare_pet", c: 1200 }] },
+  { id: "t1_slayer", name: "T1 Slayer Outskirts", tier: 1, minAlive: 9, tx: 36, ty: 68, radius: 520, hp: 32, maxHit: 4, xp: 45, gold: [12, 24], mobLv: 10, pack: buildSpreadTriplePack(9, "imp", "fizzik", 10, 8, 32, 26, 380), drops: [{ item: "food_t1", c: 12 }, { item: "arrow_t1", c: 24 }, { item: "bar_t1", c: 42 }, { item: "wep_t1", c: 85 }] },
+  { id: "t1_east_glade", name: "T1 Sunlit Glade", tier: 1, minAlive: 9, tx: 72, ty: 24, radius: 520, hp: 36, maxHit: 4, xp: 50, gold: [14, 28], mobLv: 12, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 13, 12, 36, 30, 380), drops: [{ item: "food_t1b", c: 14 }, { item: "bar_t1", c: 36 }, { item: "shield_t1", c: 88 }] },
+  { id: "t2_ridge_north", name: "T2 Highland Ridge", tier: 2, minAlive: 9, tx: 48, ty: 16, radius: 540, hp: 62, maxHit: 7, xp: 85, gold: [24, 48], mobLv: 22, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 22, 18, 62, 50, 400), drops: [{ item: "bar_t2", c: 36 }, { item: "food_t2", c: 14 }, { item: "rbody_t2", c: 95 }, { item: "bow_t2", c: 110 }] },
+  { id: "t2_south_crag", name: "T2 South Crag", tier: 2, minAlive: 9, tx: 14, ty: 66, radius: 540, hp: 66, maxHit: 8, xp: 90, gold: [26, 52], mobLv: 25, pack: buildSpreadTriplePack(9, "blorch", "imp", 25, 20, 66, 54, 400), drops: [{ item: "bar_t2", c: 36 }, { item: "food_t2b", c: 15 }, { item: "wep_t2", c: 105 }] },
+  { id: "t3_outpost_north", name: "T3 Northern Outpost", tier: 3, minAlive: 9, tx: 16, ty: 15, radius: 560, hp: 98, maxHit: 11, xp: 140, gold: [45, 85], mobLv: 34, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 34, 31, 98, 82, 420), drops: [{ item: "bar_t3", c: 40 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 125 }, { item: "rare_blade", c: 650 }] },
+  { id: "t3_ash_badlands", name: "T3 Ashen Badlands", tier: 3, minAlive: 9, tx: 84, ty: 56, radius: 560, hp: 106, maxHit: 12, xp: 155, gold: [50, 95], mobLv: 38, pack: buildSpreadTriplePack(9, "imp", "blorch", 38, 36, 106, 94, 420), drops: [{ item: "bar_t3", c: 40 }, { item: "food_t3b", c: 16 }, { item: "wep_t3", c: 120 }, { item: "rare_blade", c: 650 }] },
+  { id: "t3_highland_crest", name: "T3 Highland Bastion", tier: 3, minAlive: 9, tx: 84, ty: 14, radius: 560, hp: 115, maxHit: 13, xp: 170, gold: [55, 105], mobLv: 42, pack: buildSpreadTriplePack(9, "blorch", "imp", 42, 39, 115, 98, 420), drops: [{ item: "bar_t3", c: 38 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 115 }, { item: "rare_blade", c: 550 }] }
 ];
 
 const MAP_NODES = [
@@ -337,12 +395,12 @@ const MAP_NODES = [
 
 const PROFESSIONS = {
   mining: [
-    { id: "m1a", name: "Rough Ore Vein", tier: "T1", lv: 1, xp: 28, ms: 2400, minYield: 1, maxYield: 5, out: "ore_t1", q: 1 },
-    { id: "m1b", name: "Tin Ore Node", tier: "T1", lv: 8, xp: 42, ms: 2400, minYield: 1, maxYield: 5, out: "ore_t1b", q: 1 },
-    { id: "m2a", name: "Dense Ore Vein", tier: "T2", lv: 15, xp: 68, ms: 3000, minYield: 1, maxYield: 5, out: "ore_t2", q: 1 },
-    { id: "m2b", name: "Iron Vein Node", tier: "T2", lv: 24, xp: 98, ms: 3000, minYield: 1, maxYield: 5, out: "ore_t2b", q: 1 },
-    { id: "m3a", name: "Cobalt Ore Vein", tier: "T3", lv: 35, xp: 155, ms: 3600, minYield: 2, maxYield: 5, out: "ore_t3", q: 1 },
-    { id: "m3b", name: "Pyrite Ore Node", tier: "T3", lv: 45, xp: 195, ms: 3600, minYield: 2, maxYield: 5, out: "ore_t3b", q: 1, rare: { id: "rare_relic", c: 200 } }
+    { id: "m1a", name: "Rough Alloy Vein", tier: "T1", lv: 1, xp: 28, ms: 2400, minYield: 1, maxYield: 5, out: "ore_t1", q: 1 },
+    { id: "m1b", name: "Tin Vein Node", tier: "T1", lv: 8, xp: 42, ms: 2400, minYield: 1, maxYield: 5, out: "ore_t1b", q: 1 },
+    { id: "m2a", name: "Dense Flux Vein", tier: "T2", lv: 15, xp: 68, ms: 3000, minYield: 1, maxYield: 5, out: "ore_t2", q: 1 },
+    { id: "m2b", name: "Tempered Iron Node", tier: "T2", lv: 24, xp: 98, ms: 3000, minYield: 1, maxYield: 5, out: "ore_t2b", q: 1 },
+    { id: "m3a", name: "Cobalt Vein", tier: "T3", lv: 35, xp: 155, ms: 3600, minYield: 2, maxYield: 5, out: "ore_t3", q: 1 },
+    { id: "m3b", name: "Pyrite Spark Node", tier: "T3", lv: 45, xp: 195, ms: 3600, minYield: 2, maxYield: 5, out: "ore_t3b", q: 1, rare: { id: "rare_relic", c: 450 } }
   ],
   woodcutting: [
     { id: "w1a", name: "Ash Tree", tier: "T1", lv: 1, xp: 26, ms: 2400, minYield: 1, maxYield: 5, out: "log_t1", q: 1 },
@@ -350,7 +408,7 @@ const PROFESSIONS = {
     { id: "w2a", name: "Birch Tree", tier: "T2", lv: 15, xp: 65, ms: 3000, minYield: 1, maxYield: 5, out: "log_t2", q: 1 },
     { id: "w2b", name: "Maple Tree", tier: "T2", lv: 24, xp: 95, ms: 3000, minYield: 1, maxYield: 5, out: "log_t2b", q: 1 },
     { id: "w3a", name: "Ironwood Tree", tier: "T3", lv: 35, xp: 150, ms: 3600, minYield: 2, maxYield: 5, out: "log_t3", q: 1 },
-    { id: "w3b", name: "Cinder Oak Tree", tier: "T3", lv: 45, xp: 190, ms: 3600, minYield: 2, maxYield: 5, out: "log_t3b", q: 1, rare: { id: "rare_relic", c: 200 } }
+    { id: "w3b", name: "Cinder Oak Tree", tier: "T3", lv: 45, xp: 190, ms: 3600, minYield: 2, maxYield: 5, out: "log_t3b", q: 1, rare: { id: "rare_relic", c: 450 } }
   ],
   fishing: [
     { id: "f1a", name: "Net Minnows (+14 HP)", tier: "T1", lv: 1, xp: 24, ms: 2400, minYield: 1, maxYield: 5, out: "fish_t1", q: 1 },
@@ -369,26 +427,26 @@ const PROFESSIONS = {
     { id: "c3b", name: "Sear Ember Pike → +82 HP", tier: "T3", lv: 42, xp: 195, ms: 3700, req: { fish_t3b: 1 }, out: "food_t3b", q: 1 }
   ],
   smithing: [
-    { id: "s1", cat: "Smelting", name: "Smelt Bronze Bar (2x Rough Ore)", tier: "T1", lv: 1, xp: 32, ms: 2700, req: { ore_t1: 2 }, out: "bar_t1", q: 1 },
-    { id: "s2", cat: "Smelting", name: "Smelt Steel Bar (2x Dense Ore)", tier: "T2", lv: 15, xp: 78, ms: 3600, req: { ore_t2: 2 }, out: "bar_t2", q: 1 },
-    { id: "s2c", cat: "Smelting", name: "Smelt Cobalt Bar (2x Cobalt Ore)", tier: "T3", lv: 35, xp: 145, ms: 4200, req: { ore_t3: 2 }, out: "bar_t3", q: 1 },
-    { id: "s3", cat: "Weapons", name: "Forge T1 Bronze Blade (2x Bronze Bar)", tier: "T1", lv: 1, xp: 55, ms: 3200, req: { bar_t1: 2 }, out: "wep_t1", q: 1 },
-    { id: "s4", cat: "Armor", name: "Forge T1 Bronze Platebody (3x Bronze Bar)", tier: "T1", lv: 1, xp: 72, ms: 3600, req: { bar_t1: 3 }, out: "body_t1", q: 1 },
-    { id: "s4b", cat: "Armor", name: "Forge T1 Bronze Platelegs (2x Bronze Bar)", tier: "T1", lv: 1, xp: 62, ms: 3300, req: { bar_t1: 2 }, out: "legs_t1", q: 1 },
-    { id: "s5", cat: "Armor", name: "Forge T2 Steel Platebody (3x Steel Bar)", tier: "T2", lv: 15, xp: 130, ms: 4000, req: { bar_t2: 3 }, out: "body_t2", q: 1 },
-    { id: "s6", cat: "Armor", name: "Forge T3 Cobalt Platebody (3x Cobalt Bar)", tier: "T3", lv: 35, xp: 240, ms: 4600, req: { bar_t3: 3 }, out: "body_t3", q: 1 }
+    { id: "s1", cat: "Smelting", name: "Smelt Bronze Alloy Bar (2x Rough Alloy Ore)", tier: "T1", lv: 1, xp: 32, ms: 2700, req: { ore_t1: 2 }, out: "bar_t1", q: 1 },
+    { id: "s2", cat: "Smelting", name: "Smelt Tempered Steel Bar (2x Dense Flux Ore)", tier: "T2", lv: 15, xp: 78, ms: 3600, req: { ore_t2: 2 }, out: "bar_t2", q: 1 },
+    { id: "s2c", cat: "Smelting", name: "Smelt Cobalt Core Bar (2x Cobalt Vein Ore)", tier: "T3", lv: 35, xp: 145, ms: 4200, req: { ore_t3: 2 }, out: "bar_t3", q: 1 },
+    { id: "s3", cat: "Weapons", name: "Forge T1 Bronze Blade (2x Bronze Alloy Bar)", tier: "T1", lv: 1, xp: 55, ms: 3200, req: { bar_t1: 2 }, out: "wep_t1", q: 1 },
+    { id: "s4", cat: "Armor", name: "Forge T1 Bronze Platebody (3x Bronze Alloy Bar)", tier: "T1", lv: 1, xp: 72, ms: 3600, req: { bar_t1: 3 }, out: "body_t1", q: 1 },
+    { id: "s4b", cat: "Armor", name: "Forge T1 Bronze Platelegs (2x Bronze Alloy Bar)", tier: "T1", lv: 1, xp: 62, ms: 3300, req: { bar_t1: 2 }, out: "legs_t1", q: 1 },
+    { id: "s5", cat: "Armor", name: "Forge T2 Steel Platebody (3x Tempered Steel Bar)", tier: "T2", lv: 15, xp: 130, ms: 4000, req: { bar_t2: 3 }, out: "body_t2", q: 1 },
+    { id: "s6", cat: "Armor", name: "Forge T3 Cobalt Platebody (3x Cobalt Core Bar)", tier: "T3", lv: 35, xp: 240, ms: 4600, req: { bar_t3: 3 }, out: "body_t3", q: 1 }
   ],
   crafting: [
     { id: "cr1", cat: "Tools", name: "Craft T1 Ash Bow Limb (2x Ash Log)", tier: "T1", lv: 1, xp: 30, ms: 2400, req: { log_t1: 2 }, out: "limb_t1", q: 1 },
-    { id: "cr2", cat: "Ammo", name: "Craft 15x T1 Bronze Arrows (1x Limb + 1x Bronze Bar)", tier: "T1", lv: 3, xp: 44, ms: 2600, req: { limb_t1: 1, bar_t1: 1 }, out: "arrow_t1", q: 15 },
-    { id: "cr3", cat: "Armor", name: "Craft T1 Leather Jerkin (2x Ash Log + 1x Bronze Bar)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, bar_t1: 1 }, out: "rbody_t1", q: 1 },
+    { id: "cr2", cat: "Ammo", name: "Craft 15x T1 Bronze Arrows (1x Limb + 1x Bronze Alloy Bar)", tier: "T1", lv: 3, xp: 44, ms: 2600, req: { limb_t1: 1, bar_t1: 1 }, out: "arrow_t1", q: 15 },
+    { id: "cr3", cat: "Armor", name: "Craft T1 Leather Jerkin (2x Ash Log + 1x Bronze Alloy Bar)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, bar_t1: 1 }, out: "rbody_t1", q: 1 },
     { id: "cr4", cat: "Armor", name: "Craft T1 Apprentice Robe (2x Ash Log + 1x Wild Mint)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, herb_t1: 1 }, out: "mbody_t1", q: 1 },
     { id: "cr5", cat: "Tools", name: "Craft T2 Birch Bow Limb (2x Birch Log)", tier: "T2", lv: 15, xp: 74, ms: 3200, req: { log_t2: 2 }, out: "limb_t2", q: 1 },
-    { id: "cr6", cat: "Misc", name: "Craft Lucky Prospect Charm (2x Steel Bar + 1x Moonlily)", tier: "T2", lv: 18, xp: 96, ms: 3500, req: { bar_t2: 2, herb_t2: 1 }, out: "charm_lucky", q: 1, rare: { id: "rare_relic", c: 200 } }
+    { id: "cr6", cat: "Misc", name: "Craft Gale Catalyst Charm (2x Tempered Steel Bar + 1x Moonlily)", tier: "T2", lv: 18, xp: 96, ms: 3500, req: { bar_t2: 2, herb_t2: 1 }, out: "charm_lucky", q: 1, rare: { id: "rare_relic", c: 450 } }
   ],
   herbalism: [
     { id: "h1", name: "Wild Mint", tier: "T1", lv: 1, xp: 26, ms: 2500, out: "herb_t1", q: 1 },
-    { id: "h2", name: "Moonlily", tier: "T2", lv: 15, xp: 68, ms: 3400, out: "herb_t2", q: 1, rare: { id: "rare_relic", c: 190 } }
+    { id: "h2", name: "Moonlily", tier: "T2", lv: 15, xp: 68, ms: 3400, out: "herb_t2", q: 1, rare: { id: "rare_relic", c: 450 } }
   ]
 };
 
@@ -419,14 +477,14 @@ function rollNodeHarvests(prof, actionId) {
 }
 
 const FIELD_NODES = [
-  { x: 640, y: 2660, kind: "ore", tier: "T1", label: "T1 Rough Ore", color: "#94a3b8", accent: "#cbd5e1", prof: "mining", actionId: "m1a", hitsLeft: rollNodeHarvests("mining", "m1a"), depletedMs: 0 },
-  { x: 750, y: 2610, kind: "ore", tier: "T1", label: "T1 Rough Ore", color: "#94a3b8", accent: "#cbd5e1", prof: "mining", actionId: "m1a", hitsLeft: rollNodeHarvests("mining", "m1a"), depletedMs: 0 },
-  { x: 930, y: 2710, kind: "ore", tier: "T1", label: "T1 Tin Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b", hitsLeft: rollNodeHarvests("mining", "m1b"), depletedMs: 0 },
-  { x: 1150, y: 2560, kind: "ore", tier: "T1", label: "T1 Tin Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b", hitsLeft: rollNodeHarvests("mining", "m1b"), depletedMs: 0 },
-  { x: 750, y: 2940, kind: "ore", tier: "T2", label: "T2 Dense Ore", color: "#64748b", accent: "#cbd5e1", prof: "mining", actionId: "m2a", hitsLeft: rollNodeHarvests("mining", "m2a"), depletedMs: 0 },
-  { x: 1120, y: 2960, kind: "ore", tier: "T2", label: "T2 Iron Ore", color: "#78716c", accent: "#e7e5e4", prof: "mining", actionId: "m2b", hitsLeft: rollNodeHarvests("mining", "m2b"), depletedMs: 0 },
-  { x: 1440, y: 2740, kind: "ore", tier: "T3", label: "T3 Cobalt Ore", color: "#2563eb", accent: "#93c5fd", prof: "mining", actionId: "m3a", hitsLeft: rollNodeHarvests("mining", "m3a"), depletedMs: 0 },
-  { x: 1550, y: 2960, kind: "ore", tier: "T3", label: "T3 Pyrite Ore", color: "#d97706", accent: "#fde68a", prof: "mining", actionId: "m3b", hitsLeft: rollNodeHarvests("mining", "m3b"), depletedMs: 0 },
+  { x: 640, y: 2660, kind: "ore", tier: "T1", label: "T1 Rough Alloy Ore", color: "#94a3b8", accent: "#cbd5e1", prof: "mining", actionId: "m1a", hitsLeft: rollNodeHarvests("mining", "m1a"), depletedMs: 0 },
+  { x: 750, y: 2610, kind: "ore", tier: "T1", label: "T1 Rough Alloy Ore", color: "#94a3b8", accent: "#cbd5e1", prof: "mining", actionId: "m1a", hitsLeft: rollNodeHarvests("mining", "m1a"), depletedMs: 0 },
+  { x: 930, y: 2710, kind: "ore", tier: "T1", label: "T1 Tin Vein Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b", hitsLeft: rollNodeHarvests("mining", "m1b"), depletedMs: 0 },
+  { x: 1150, y: 2560, kind: "ore", tier: "T1", label: "T1 Tin Vein Ore", color: "#cbd5e1", accent: "#ffffff", prof: "mining", actionId: "m1b", hitsLeft: rollNodeHarvests("mining", "m1b"), depletedMs: 0 },
+  { x: 750, y: 2940, kind: "ore", tier: "T2", label: "T2 Dense Flux Ore", color: "#64748b", accent: "#cbd5e1", prof: "mining", actionId: "m2a", hitsLeft: rollNodeHarvests("mining", "m2a"), depletedMs: 0 },
+  { x: 1120, y: 2960, kind: "ore", tier: "T2", label: "T2 Tempered Iron", color: "#78716c", accent: "#e7e5e4", prof: "mining", actionId: "m2b", hitsLeft: rollNodeHarvests("mining", "m2b"), depletedMs: 0 },
+  { x: 1440, y: 2740, kind: "ore", tier: "T3", label: "T3 Cobalt Vein Ore", color: "#2563eb", accent: "#93c5fd", prof: "mining", actionId: "m3a", hitsLeft: rollNodeHarvests("mining", "m3a"), depletedMs: 0 },
+  { x: 1550, y: 2960, kind: "ore", tier: "T3", label: "T3 Pyrite Spark Ore", color: "#d97706", accent: "#fde68a", prof: "mining", actionId: "m3b", hitsLeft: rollNodeHarvests("mining", "m3b"), depletedMs: 0 },
 
   { x: 3040, y: 650, kind: "tree", tier: "T1", label: "T1 Ash Tree", canopy: "#16a34a", highlight: "#86efac", prof: "woodcutting", actionId: "w1a", hitsLeft: rollNodeHarvests("woodcutting", "w1a"), depletedMs: 0 },
   { x: 3320, y: 710, kind: "tree", tier: "T1", label: "T1 Willow Tree", canopy: "#22c55e", highlight: "#bbf7d0", prof: "woodcutting", actionId: "w1b", hitsLeft: rollNodeHarvests("woodcutting", "w1b"), depletedMs: 0 },
@@ -461,12 +519,12 @@ const MARKET_LISTINGS = [
 
 const QUESTS = [
   { id: "q1", title: "Frontier Patrol", desc: "Defeat 10 enemies on Map 1 (Tiers 1–3).", ok: s => s.totalKills >= 10, rew: "+200g & T1 Leather Jerkin", claim: s => { s.gold += 200; addLoot("rbody_t1", 1); } },
-  { id: "q2", title: "Smelter's Path", desc: "Smelt 5 T1 Bronze Bars.", ok: s => (s.bank.bar_t1 || 0) >= 5, rew: "+400g & T1 Hunter Bow", claim: s => { s.gold += 400; addLoot("bow_t1", 1); } }
+  { id: "q2", title: "Smelter's Path", desc: "Smelt 5 T1 Bronze Alloy Bars.", ok: s => (s.bank.bar_t1 || 0) >= 5, rew: "+400g & T1 Hunter Bow", claim: s => { s.gold += 400; addLoot("bow_t1", 1); } }
 ];
 
 const LIVE_CHAT_POOL = [
   { ch: "World", who: "Oakley · Lv 34", msg: "chopped ash & willow logs—banked for fletching." },
-  { ch: "Trade", who: "ForgeMaster · Lv 62", msg: "smelting bronze & steel bars at the forge." },
+  { ch: "Trade", who: "ForgeMaster · Lv 62", msg: "smelting bronze & steel alloy bars at the forge." },
   { ch: "World", who: "MossAngler · Lv 27", msg: "fishing along the pond bank for bluegill and trout." },
   { ch: "Slayer", who: "Vanguard · Lv 53", msg: "clearing spread mob packs near the outskirts." }
 ];
@@ -737,7 +795,7 @@ function sellItemInGeneralMarket(itemId, qty = 1) {
 function safeLoad() {
   const base = defState();
   try {
-    const raw = localStorage.getItem("pocket_field_v13");
+    const raw = localStorage.getItem("pocket_field_v14");
     if (!raw) return base;
     const p = JSON.parse(raw);
     if (!p || typeof p !== "object") return base;
@@ -790,7 +848,8 @@ let playerAttackAnim = 0;
 let pulseTimer = 0;
 let oreFloats = [];
 let dmgFloats = [];
-let attackBeams = [];
+let spellProjectiles = [];
+let spellBursts = [];
 let pendingRecap = null;
 let targetMenu = null;
 let mobInspectModal = null;
@@ -1000,7 +1059,7 @@ function getAvailableAmmo(ammoType = null) {
 }
 
 function getAvailableRune() {
-  for (const id of ["rune_t1", "rune_t2"]) {
+  for (const id of ["rune_frost", "rune_t3", "rune_t2", "rune_t1"]) {
     if ((state.bank[id] || 0) > 0) return id;
   }
   return null;
@@ -1023,7 +1082,7 @@ function checkStyleRequirement(styleKey) {
   if (styleKey === "mage") {
     if (!wep || wep.item.styleType !== "mage") return { ok: false, reason: "Equip a Magic weapon (wand/staff) to use Magic." };
     const runeId = getAvailableRune();
-    if (!runeId) return { ok: false, reason: "Need runes in your bag to cast Magic spells." };
+    if (!runeId) return { ok: false, reason: "Need catalyst runes in your bag to cast Magic spells." };
     return { ok: true, runeId };
   }
   return { ok: true };
@@ -1532,7 +1591,7 @@ function banner(msg) {
 
 function save() {
   state.lastActiveAt = Date.now();
-  try { localStorage.setItem("pocket_field_v13", JSON.stringify(state)); } catch {}
+  try { localStorage.setItem("pocket_field_v14", JSON.stringify(state)); } catch {}
 }
 
 function showRecapModal(recap) {
@@ -1596,18 +1655,33 @@ function resolveMobKillDrops(mobObj, camp) {
   }
 }
 
-function addAttackBeam(x1, y1, x2, y2, color = "#e879f9") {
-  attackBeams.push({ x1, y1, x2, y2, color, life: 8 });
+function spawnSpellEffect(x1, y1, x2, y2, styleKey = "mage", runeId = null) {
+  if (styleKey === "mage") {
+    const sp = getActiveSpellProfile(runeId);
+    spellProjectiles.push({
+      x1, y1, x2, y2,
+      t: 0,
+      speed: 0.24,
+      profile: sp
+    });
+  } else {
+    spellProjectiles.push({
+      x1, y1, x2, y2,
+      t: 0,
+      speed: 0.3,
+      profile: { id: "arrow", shape: "bolt", core: "#fef9c3", primary: "#f59e0b", secondary: "#b45309", burst: "#fde047" }
+    });
+  }
 }
 
-function recordMobHit(mobObj, camp, actor, isPlayer, lv, dmg, styleKey = "melee") {
+function recordMobHit(mobObj, camp, actor, isPlayer, lv, dmg, styleKey = "melee", runeId = null) {
   if (!mobObj || mobObj.dead) return false;
   const actualDmg = Math.max(1, Math.round(dmg));
   mobObj.hp = Math.max(0, (mobObj.hp ?? mobObj.maxHp ?? camp.hp) - actualDmg);
   if (!mobObj.contributors[actor.id]) mobObj.contributors[actor.id] = { id: actor.id, actor, isPlayer, lv: lv || 1, dmg: 0 };
   mobObj.contributors[actor.id].dmg += actualDmg;
   if (isPlayer && (styleKey === "mage" || styleKey === "range")) {
-    addAttackBeam(px, py - 4, mobObj.x, mobObj.y, styleKey === "mage" ? "#e879f9" : "#38bdf8");
+    spawnSpellEffect(px, py - 4, mobObj.x, mobObj.y, styleKey, runeId);
   }
   dmgFloats.push({ x: mobObj.x + (Math.random() - 0.5) * 14, y: mobObj.y - 44, txt: `-${actualDmg}`, color: isPlayer ? "#fef08a" : "#93c5fd", life: 24 });
   if (mobObj.hp <= 0) {
@@ -1701,7 +1775,7 @@ function processOfflineIdle(now = Date.now()) {
 
   if (creditedMs > 0 && state.task) {
     state.idleRemainingMs = Math.max(0, (state.idleRemainingMs || 0) - creditedMs);
-    const effSec = (creditedMs / 1000) * 0.7;
+    const effSec = (creditedMs / 1000) * IDLE_EFFICIENCY;
     if (state.task.type === "skill") {
       const act = Object.values(PROFESSIONS).flat().find(a => a.id === state.task.actionId);
       if (act) {
@@ -1717,7 +1791,7 @@ function processOfflineIdle(now = Date.now()) {
     } else if (state.task.type === "combat") {
       const camp = MAP_NODES.find(c => c.id === state.campId && !c.isTown) || MAP_NODES[1];
       const st = stats();
-      killsGained = Math.floor(effSec / Math.max(2.2, camp.hp / Math.max(2, st.autoMax * 1.3)));
+      killsGained = Math.floor(effSec / Math.max(2.6, camp.hp / Math.max(2, st.autoMax * 1.15)));
       if (killsGained > 0) {
         state.totalKills += killsGained;
         xpGained = killsGained * camp.xp;
@@ -1867,7 +1941,7 @@ function drawHumanSprite(ctx, x, y, opts = {}) {
     ctx.strokeStyle = "#6b3e26";
     ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(0, 7.5); ctx.lineTo(4.5, -12.5); ctx.stroke();
-    ctx.fillStyle = wepPal.blade || "#e879f9";
+    ctx.fillStyle = wepPal.blade || "#fb923c";
     ctx.beginPath(); ctx.arc(4.8, -14, isAttacking ? 4.2 : 3.3, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
@@ -1945,6 +2019,50 @@ function drawMobSprite(ctx, x, y, kind = "blorch", isMain = true, bob = 0, tier 
     ctx.fillStyle = pal.eye;
     ctx.fillRect(-6.5, -5.2, 3.0, 2.2);
     ctx.fillRect(3.5, -5.2, 3.0, 2.2);
+  }
+
+  ctx.restore();
+}
+
+function drawSpellProjectile(ctx, p) {
+  const prog = Math.min(1, p.t);
+  const curX = p.x1 + (p.x2 - p.x1) * prog;
+  const curY = p.y1 + (p.y2 - p.y1) * prog;
+  const ang = Math.atan2(p.y2 - p.y1, p.x2 - p.x1);
+  const prof = p.profile;
+
+  ctx.save();
+  ctx.translate(curX, curY);
+  ctx.rotate(ang);
+
+  if (prof.shape === "lightning") {
+    ctx.strokeStyle = prof.primary;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-24, 0); ctx.lineTo(-14, -5); ctx.lineTo(-4, 5); ctx.lineTo(8, -3); ctx.lineTo(18, 0);
+    ctx.stroke();
+    ctx.strokeStyle = prof.core;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  } else if (prof.shape === "orb") {
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = prof.secondary;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(1.5, 0, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = prof.core;
+    ctx.fill();
+  } else if (prof.shape === "shard") {
+    drawLowPolyPolygon(ctx, [[-14, -4], [12, 0], [-14, 4], [-9, 0]], prof.primary, prof.core, 1.2);
+  } else {
+    // Tapered bolt with trailing core
+    drawLowPolyPolygon(ctx, [[-18, -3.5], [11, 0], [-18, 3.5], [-13, 0]], prof.secondary, null);
+    drawLowPolyPolygon(ctx, [[-11, -2], [11, 0], [-11, 2]], prof.primary, null);
+    ctx.beginPath();
+    ctx.arc(6, 0, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = prof.core;
+    ctx.fill();
   }
 
   ctx.restore();
@@ -2082,11 +2200,25 @@ function drawArena() {
     ctx.fillText(`Lv.${m.lv || camp.mobLv}`, m.x, m.y - 29);
   });
 
-  for (let i = attackBeams.length - 1; i >= 0; i--) {
-    const bm = attackBeams[i];
-    ctx.strokeStyle = bm.color; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
-    if (--bm.life <= 0) attackBeams.splice(i, 1);
+  for (let i = spellProjectiles.length - 1; i >= 0; i--) {
+    const sp = spellProjectiles[i];
+    drawSpellProjectile(ctx, sp);
+    sp.t += sp.speed;
+    if (sp.t >= 1) {
+      spellBursts.push({ x: sp.x2, y: sp.y2, color: sp.profile.burst, radius: 6, life: 8 });
+      spellProjectiles.splice(i, 1);
+    }
+  }
+
+  for (let i = spellBursts.length - 1; i >= 0; i--) {
+    const sb = spellBursts[i];
+    ctx.beginPath();
+    ctx.arc(sb.x, sb.y, sb.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = sb.color;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    sb.radius += 2.2;
+    if (--sb.life <= 0) spellBursts.splice(i, 1);
   }
 
   const app = state.appearance || defState().appearance;
@@ -2180,7 +2312,7 @@ function stepTick() {
         targets.forEach(tMob => {
           const mobCamp = MAP_NODES.find(c => c.id === tMob.campId) || fallbackCamp;
           maxEnemyHit = Math.max(maxEnemyHit, mobCamp.maxHit || 4);
-          if (recordMobHit(tMob, mobCamp, playerActor, true, playerLv, Math.max(1, Math.round(baseHit * (isCrit ? 1.15 : 1))), activeStyle)) {
+          if (recordMobHit(tMob, mobCamp, playerActor, true, playerLv, Math.max(1, Math.round(baseHit * (isCrit ? 1.15 : 1))), activeStyle, reqCheck.runeId || null)) {
             killedCount++;
             rewardXp += Math.round((mobCamp.xp || 45) * mult);
             rewardGold += mobCamp.gold[0] + Math.floor(Math.random() * (mobCamp.gold[1] - mobCamp.gold[0] + 1));
@@ -2676,7 +2808,7 @@ function renderMenu(m) {
 
     bodyHtml = `<div class="mmo-card rounded-2xl p-3 space-y-2"><div class="flex justify-between items-center"><span class="text-xs font-extrabold text-amber-300">🏆 Rankings</span><select onchange="state.boardSort=this.value;save();render();" class="bg-slate-900 border border-amber-500/40 rounded-lg px-2 py-1 text-[11px] font-bold text-amber-200"><option value="totalXp" ${sortKey === "totalXp" ? "selected" : ""}>Total XP</option>${SKILL_RANK_KEYS.map(k => `<option value="${k}" ${sortKey === k ? "selected" : ""}>${getSkillLabel(k)}</option>`).join("")}</select></div>${entries.slice(0, 10).map((r, i) => `<div class="flex justify-between px-2.5 py-1.5 rounded-xl text-xs ${r.isPlayer ? "bg-amber-500/20 border border-amber-400/60 text-amber-300" : "bg-black/40 text-slate-200"}"><span class="font-bold">#${i + 1} ${r.name} <span class="text-[10px] text-slate-400">(${r.roleLabel})</span></span><span class="font-extrabold text-emerald-300">${Math.floor(sortKey === "totalXp" ? r.totalXp : (r.skills?.[sortKey] || 0)).toLocaleString()} XP</span></div>`).join("")}</div>`;
   } else if (sec === "timer") {
-    bodyHtml = `<div class="mmo-card rounded-2xl p-3.5 space-y-3 text-xs"><div class="flex justify-between items-center"><span class="font-extrabold text-amber-300">⏱️ 12h Idle Pool</span><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isIdleTimerActive() ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-300"}">${isIdleTimerActive() ? "Running" : "Paused"}</span></div><div class="p-3 rounded-xl bg-black/45 text-center font-extrabold text-lg text-amber-200">${formatDuration(state.idleRemainingMs || 0)}</div><div class="flex justify-between items-center"><span>XP Gain Toast</span><button onclick="toggleXpPopup()" class="px-3 py-1 rounded-lg text-[10px] font-extrabold ${state.showXp ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400"}">${state.showXp ? "ON" : "OFF"}</button></div></div>`;
+    bodyHtml = `<div class="mmo-card rounded-2xl p-3.5 space-y-3 text-xs"><div class="flex justify-between items-center"><span class="font-extrabold text-amber-300">⏱️ 12h Idle Pool (Cap Lv.${SOFT_LEVEL_CAP})</span><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isIdleTimerActive() ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-300"}">${isIdleTimerActive() ? "Running" : "Paused"}</span></div><div class="p-3 rounded-xl bg-black/45 text-center font-extrabold text-lg text-amber-200">${formatDuration(state.idleRemainingMs || 0)}</div><div class="flex justify-between items-center"><span>XP Gain Toast</span><button onclick="toggleXpPopup()" class="px-3 py-1 rounded-lg text-[10px] font-extrabold ${state.showXp ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400"}">${state.showXp ? "ON" : "OFF"}</button></div></div>`;
   } else {
     const app = state.appearance || defState().appearance;
     bodyHtml = `<div class="mmo-card rounded-2xl p-3 space-y-2.5 text-xs"><div class="flex flex-wrap gap-1">${HAIR_STYLES.map(h => `<button onclick="state.appearance.hairStyle='${h.id}';save();render();" class="px-2 py-0.5 rounded text-[10px] font-bold ${app.hairStyle === h.id ? "bg-amber-500 text-slate-950" : "bg-slate-900 text-slate-300"}">${h.label}</button>`).join("")}</div><div class="flex gap-1.5">${HAIR_COLORS.map(hc => `<button onclick="state.appearance.hairColor='${hc.id}';save();render();" style="background:${hc.id}" class="w-5 h-5 rounded-full border border-white/30"></button>`).join("")}</div><div class="flex gap-2">${TUNIC_COLORS.map(tc => `<button onclick="state.appearance.tunicColor='${tc.id}';save();render();" style="background:${tc.id}" class="w-6 h-6 rounded-lg border border-white/30"></button>`).join("")}</div><div class="flex justify-between items-center"><div class="flex gap-1.5">${SKIN_TONES.map(sk => `<button onclick="state.appearance.skinColor='${sk.id}';save();render();" style="background:${sk.id}" class="w-5 h-5 rounded-full border border-white/30"></button>`).join("")}</div><button onclick="state.appearance.cloak=!state.appearance.cloak;save();render();" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-slate-800 text-amber-200">Cloak: ${app.cloak ? "ON" : "OFF"}</button></div></div>`;
