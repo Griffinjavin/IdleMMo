@@ -524,6 +524,10 @@ const defState = () => ({
   starterDone: false,
   style: "melee",
   shareExp: false,
+  autoEngage: true,
+  autoEat: true,
+  autoCraft: false,
+  autoEquipCrafted: true,
   worldId: "map1",
   campId: "t1_camp_north",
   boardSort: "totalXp",
@@ -1366,6 +1370,10 @@ function safeLoad() {
       totalKills: typeof p.totalKills === "number" && !Number.isNaN(p.totalKills) ? p.totalKills : 0,
       style: STYLES[p.style] ? p.style : "melee",
       shareExp: typeof p.shareExp === "boolean" ? p.shareExp : false,
+      autoEngage: typeof p.autoEngage === "boolean" ? p.autoEngage : true,
+      autoEat: typeof p.autoEat === "boolean" ? p.autoEat : true,
+      autoCraft: typeof p.autoCraft === "boolean" ? p.autoCraft : false,
+      autoEquipCrafted: typeof p.autoEquipCrafted === "boolean" ? p.autoEquipCrafted : true,
       showXp: typeof p.showXp === "boolean" ? p.showXp : true,
       chatOpen: typeof p.chatOpen === "boolean" ? p.chatOpen : true,
       afkMode: typeof p.afkMode === "boolean" ? p.afkMode : false,
@@ -1404,13 +1412,13 @@ let state = safeLoad();
 enforceEquippedLevelRequirements();
 let bots = loadOrCreateBots(TARGET_BOT_COUNT);
 let tab = "combat", bagFilter = "All", vaultOpen = false;
-let tickMs = 0, playerHp = 100, playerAttackAnim = 0, pulseTimer = 0;
+let tickMs = 0, gatherProgressMs = 0, playerHp = 100, playerAttackAnim = 0, pulseTimer = 0;
 let dmgFloats = [], spellProjectiles = [], spellBursts = [];
 let pendingRecap = null, targetMenu = null, mobInspectModal = null, portalChooseModal = null, gearSlotPopup = null, marketFilterBaseId = null;
 let groundPatternCache = {};
 let centerTabOpen = false;
 let centerTabView = "map";
-let gpsTarget = null; // { label, x, y }
+let gpsTarget = null;
 let autoPathQueue = [];
 
 let xpPopupTimer = null;
@@ -1780,7 +1788,8 @@ function attackInspectedMob() {
     if (mobs[idx].campId) state.campId = mobs[idx].campId;
   }
   mobInspectModal = null;
-  toggleAttack();
+  if (state.task?.type !== "combat") toggleAttack();
+  else render();
 }
 
 function inviteToParty(personName) {
@@ -2107,30 +2116,66 @@ function startGatherTask(actionId) {
   if (getPlayerLevelForSkill(act.skill) < act.reqLv) { banner(`Requires ${getSkillLabel(act.skill)} Lv.${act.reqLv}.`); return; }
   const tool = getBestTool(act.toolType);
   if (!tool) { banner(act.toolType === "pickaxe" ? "⛏️ Need a Pickaxe in bag to mine!" : "🪓 Need a Hatchet/Axe in bag to chop trees!"); return; }
-  state.task = { type: "gather", actionId: act.id }; tickMs = 0;
+  if (state.task?.type === "combat") { state.task = null; tickMs = 0; }
+  state.task = { type: "gather", actionId: act.id }; tickMs = 0; gatherProgressMs = 0;
   banner(`Using ${tool.name} (${getGatherYieldQty(act)}x yield) on ${act.name}...`);
   save(); render();
 }
 
 function stopGatherTask() {
-  if (state.task?.type === "gather") { state.task = null; tickMs = 0; banner("Stopped gathering."); save(); render(); }
+  if (state.task?.type === "gather") { state.task = null; tickMs = 0; gatherProgressMs = 0; banner("Stopped gathering."); save(); render(); }
 }
 
-function craftRecipe(recipeId) {
+function tryAutoCraftFromGather(gatheredItemId) {
+  if (!state.autoCraft || !gatheredItemId) return;
+  const rec = CRAFT_RECIPES.find(r => r.inId === gatheredItemId && getPlayerLevelForSkill(r.skill) >= r.reqLv && (state.bank[r.inId] || 0) >= r.inQty);
+  if (rec) craftRecipe(rec.id, { equipIfBetter: state.autoEquipCrafted, silentBanner: false });
+}
+
+function craftRecipe(recipeId, { equipIfBetter = false, silentBanner = false } = {}) {
   const rec = CRAFT_RECIPES.find(r => r.id === recipeId);
-  if (!rec) return;
-  if (getPlayerLevelForSkill(rec.skill) < rec.reqLv) { banner(`Requires ${getSkillLabel(rec.skill)} Lv.${rec.reqLv}.`); return; }
+  if (!rec) return false;
+  if (getPlayerLevelForSkill(rec.skill) < rec.reqLv) { if (!silentBanner) banner(`Requires ${getSkillLabel(rec.skill)} Lv.${rec.reqLv}.`); return false; }
   const have = state.bank[rec.inId] || 0;
-  if (have < rec.inQty) { banner(`Need ${rec.inQty}x ${ITEMS[rec.inId]?.name || rec.inId} (have ${have}).`); return; }
+  if (have < rec.inQty) { if (!silentBanner) banner(`Need ${rec.inQty}x ${ITEMS[rec.inId]?.name || rec.inId} (have ${have}).`); return false; }
   const evBonus = getSkillingEventBonus(rec.skill);
   const outAmt = Math.max(1, Math.round(rec.outQty * evBonus.yieldMult));
   const xpAmt = Math.max(1, Math.round(rec.xp * evBonus.xpMult));
   state.bank[rec.inId] -= rec.inQty;
-  addLoot(rec.outId, outAmt);
+
+  const outItem = ITEMS[rec.outId];
+  let equippedMsg = "";
+  if (outItem && GEAR_SLOTS.includes(outItem.cat) && outItem.cat !== "Tool") {
+    const r = RARITIES[Math.floor(Math.random() * 2)];
+    const g = { uid: "g_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), baseId: rec.outId, rarity: r.id, plus: 0 };
+    state.gearBag.push(g);
+    const curUid = state.equipped[outItem.cat];
+    const curGear = curUid ? state.gearBag.find(x => x.uid === curUid) : null;
+    const curTier = curGear && ITEMS[curGear.baseId] ? (ITEMS[curGear.baseId].tierNum || 0) : 0;
+    if (canUseItem(outItem) && (!curGear || equipIfBetter || (outItem.tierNum || 1) >= curTier)) {
+      state.equipped[outItem.cat] = g.uid;
+      equippedMsg = " & equipped";
+    }
+  } else {
+    addLoot(rec.outId, outAmt);
+  }
+
   state.skills[rec.skill] = (state.skills[rec.skill] || 0) + xpAmt;
   triggerXpToast(rec.skill, xpAmt);
-  banner(`✨ Made ${outAmt}x ${ITEMS[rec.outId]?.name || rec.outId} (+${xpAmt} XP)!`);
-  save(); render();
+  if (!silentBanner) banner(`✨ Made ${outAmt}x ${outItem?.name || rec.outId}${equippedMsg} (+${xpAmt} XP)!`);
+  save(); render(); return true;
+}
+
+function tryAutoEatIfNeeded() {
+  if (!state.autoEat) return;
+  const maxHp = stats().maxHp;
+  if (playerHp > maxHp * 0.5) return;
+  const foodOrder = ["food_t3b", "food_t3", "food_t2b", "food_t2", "food_t1b", "food_t1"];
+  const foodId = foodOrder.find(id => (state.bank[id] || 0) > 0 && ITEMS[id]?.heal);
+  if (!foodId) return;
+  state.bank[foodId] -= 1;
+  playerHp = Math.min(maxHp, playerHp + ITEMS[foodId].heal);
+  dmgFloats.push({ x: px, y: py - 52, txt: `+${ITEMS[foodId].heal} HP`, color: "#4ade80", life: 22 });
 }
 
 function respawnAtSpawn(reasonMsg = "") {
@@ -2143,7 +2188,7 @@ function respawnAtSpawn(reasonMsg = "") {
   px = safeSpawn.x; py = safeSpawn.y; state.campId = "town";
   playerHp = Math.max(20, Math.round(stats().maxHp * 0.6));
   walkGoal = null; autoPathQueue = []; pendingTap = null; gpsTarget = null; freeCam = false;
-  if (state.task?.type === "combat") state.task = null;
+  if (state.task?.type === "combat") { state.task = null; tickMs = 0; }
   if (reasonMsg) banner(reasonMsg);
   save(); render();
 }
@@ -2654,60 +2699,89 @@ function drawMobSprite(ctx, x, y, kind = "goblin", isMain = true, bob = 0, tier 
   ctx.beginPath(); ctx.ellipse(0, 12.5, 14.5, 5.5, 0, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(8,8,12,0.42)"; ctx.fill();
 
-  drawLowPolyPolygon(ctx, [[-5.5, 4.5], [-1.5, 4.5], [-1.2, 11.5], [-6.2, 11.5]], shadeHex(pal.main, -28), "#141c08", 1.05);
-  drawLowPolyPolygon(ctx, [[1.5, 4.5], [5.5, 4.5], [6.2, 11.5], [1.2, 11.5]], shadeHex(pal.main, -36), "#141c08", 1.05);
+  drawLowPolyPolygon(ctx, [[-5.5, 4.5], [-1.5, 4.5], [-1.5, 11.5], [-6.5, 11.5]], shadeHex(pal.main, -24), "#0f172a", 1.1);
+  drawLowPolyPolygon(ctx, [[1.5, 4.5], [5.5, 4.5], [6.5, 11.5], [1.5, 11.5]], shadeHex(pal.main, -30), "#0f172a", 1.1);
+  drawLowPolyPolygon(ctx, [[-8.5, -3.5], [0, -6.5], [8.5, -3.5], [7.2, 5.5], [-7.2, 5.5]], pal.main, "#0f172a", 1.25);
+  drawLowPolyPolygon(ctx, [[-7.2, -13.5], [0, -15.5], [7.2, -13.5], [8.5, -5.5], [0, -3.5], [-8.5, -5.5]], pal.hi, "#0f172a", 1.25);
+  drawLowPolyPolygon(ctx, [[-7.5, -10.5], [-14.5, -12.5], [-12.5, -6.5], [-7.2, -7.5]], pal.main, "#0f172a", 1.1);
+  drawLowPolyPolygon(ctx, [[7.5, -10.5], [14.5, -12.5], [12.5, -6.5], [7.2, -7.5]], pal.main, "#0f172a", 1.1);
+  ctx.fillStyle = isDying ? "#ef4444" : pal.eye;
+  ctx.beginPath(); ctx.arc(-3.5, -8.5, 2.1, 0, Math.PI * 2); ctx.arc(3.5, -8.5, 2.1, 0, Math.PI * 2); ctx.fill();
 
-  drawLowPolyPolygon(ctx, [[-8.5, -5.5], [0, -6.5], [8.5, -5.5], [7.0, 5.5], [-7.0, 5.5]], isDying ? "#fca5a5" : shadeHex(pal.main, -16), "#141c08", 1.25);
-  drawLowPolyPolygon(ctx, [[-5.2, -4.5], [4.5, -5.0], [3.5, 4.5], [-4.2, 4.5]], isDying ? "#fecaca" : pal.belly, null, 0);
-
-  drawLowPolyPolygon(ctx, [[-6.8, -14.5], [6.8, -14.5], [7.6, -7.2], [0, -5.8], [-7.6, -7.2]], isDying ? "#fef2f2" : pal.hi, "#141c08", 1.25);
-  drawLowPolyPolygon(ctx, [[-11.5, -11.5], [-6.8, -13.5], [-7.2, -8.5]], pal.horn || "#fde047", "#141c08", 1.0);
-  drawLowPolyPolygon(ctx, [[11.5, -11.5], [6.8, -13.5], [7.2, -8.5]], pal.horn || "#fde047", "#141c08", 1.0);
-  ctx.fillStyle = pal.eye; ctx.fillRect(-4.4, -10.8, 2.6, 2.2); ctx.fillRect(1.8, -10.8, 2.6, 2.2);
+  if (kind === "goblin_archer") {
+    ctx.strokeStyle = pal.gear; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(8.5, -10); ctx.quadraticCurveTo(16.5, -1.5, 8.5, 7.5); ctx.stroke();
+  } else if (kind === "goblin_shaman") {
+    ctx.strokeStyle = pal.gear; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(9.5, 9.5); ctx.lineTo(11.5, -13.5); ctx.stroke();
+    ctx.fillStyle = pal.glow; ctx.beginPath(); ctx.arc(11.8, -15.5, 3.8, 0, Math.PI * 2); ctx.fill();
+  } else {
+    drawLowPolyPolygon(ctx, [[8.5, 2.5], [16.5, -10.5], [18.5, -8.5], [10.5, 4.5]], "#cbd5e1", "#0f172a", 1.1);
+  }
   ctx.restore();
 }
 
-/* Draw auto-path waypoints + GPS beacon */
-function drawGpsOverlay(ctx) {
-  if (!gpsTarget) return;
-  const distM = Math.max(1, Math.round(Math.hypot(gpsTarget.x - px, gpsTarget.y - py) / 10));
-  const nodes = [];
-  if (walkGoal) nodes.push(walkGoal);
-  for (const wp of autoPathQueue) nodes.push(wp);
-  if (!nodes.length || Math.hypot(nodes[nodes.length - 1].x - gpsTarget.x, nodes[nodes.length - 1].y - gpsTarget.y) > 8) {
-    nodes.push({ x: gpsTarget.x, y: gpsTarget.y });
+function render25DWorldMapCanvas(canvasId, { interactive = true } = {}) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = syncCanvasResolution(canvas, 336, 210);
+  if (!ctx) return;
+
+  const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
+  const sx = 336 / WORLD_W, sy = 210 / WORLD_H;
+
+  ctx.fillStyle = world.ground; ctx.fillRect(0, 0, 336, 210);
+  ctx.strokeStyle = world.path; ctx.lineWidth = 5; ctx.beginPath();
+  ctx.moveTo(0, world.townSpawn.y * sy); ctx.lineTo(336, world.townSpawn.y * sy);
+  ctx.moveTo(world.townSpawn.x * sx, 0); ctx.lineTo(world.townSpawn.x * sx, 210); ctx.stroke();
+
+  ctx.fillStyle = "#475569";
+  ctx.fillRect((TOWN_BUILDING.x - 160) * sx, (TOWN_BUILDING.y - 95) * sy, 320 * sx, 190 * sy);
+  ctx.fillRect((TOWN_LOBBY.x - 160) * sx, (TOWN_LOBBY.y - 95) * sy, 320 * sx, 190 * sy);
+
+  ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
+  ctx.beginPath(); ctx.ellipse(WATER_POND.x * sx, WATER_POND.y * sy, WATER_POND.rx * sx, WATER_POND.ry * sy, 0, 0, Math.PI * 2); ctx.fill();
+
+  for (const lm of MAP_LANDMARKS) {
+    if (lm.mapId && lm.mapId !== state.worldId) continue;
+    if (!isTierAllowedOnMap(lm.tier || 1, state.worldId)) continue;
+    ctx.fillStyle = lm.kind === "rock" ? "#cbd5e1" : lm.kind === "tree" ? "#4ade80" : "#c084fc";
+    ctx.beginPath(); ctx.arc(lm.x * sx, lm.y * sy, 2.8, 0, Math.PI * 2); ctx.fill();
   }
 
-  ctx.save();
-  ctx.setLineDash([12, 8]);
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.92)";
-  ctx.beginPath();
-  ctx.moveTo(px, py);
-  for (const pt of nodes) ctx.lineTo(pt.x, pt.y);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  for (let i = 0; i < nodes.length - 1; i++) {
-    ctx.beginPath();
-    ctx.arc(nodes[i].x, nodes[i].y, 4, 0, Math.PI * 2);
-    ctx.fillStyle = "#38bdf8";
-    ctx.fill();
+  for (const m of mobs) {
+    if (!isMobTargetable(m)) continue;
+    ctx.fillStyle = m.main ? "#f87171" : "#fb923c";
+    ctx.fillRect(m.x * sx - 1.5, m.y * sy - 1.5, 3, 3);
   }
 
-  const pulse = 18 + Math.sin(Date.now() / 160) * 5;
-  ctx.beginPath(); ctx.arc(gpsTarget.x, gpsTarget.y, pulse, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(56, 189, 248, 0.18)"; ctx.fill();
-  ctx.lineWidth = 2.5; ctx.strokeStyle = "#38bdf8"; ctx.stroke();
+  for (const b of bots) {
+    ctx.fillStyle = "#fde047";
+    ctx.beginPath(); ctx.arc(b.x * sx, b.y * sy, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
 
-  const tag = `🧭 ${gpsTarget.label} (${distM}m)`;
-  ctx.font = "bold 11px sans-serif";
-  const w = ctx.measureText(tag).width + 14;
-  ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-  ctx.beginPath(); ctx.roundRect(gpsTarget.x - w / 2, gpsTarget.y - 34, w, 20, 7); ctx.fill();
-  ctx.fillStyle = "#e0f2fe"; ctx.textAlign = "center";
-  ctx.fillText(tag, gpsTarget.x, gpsTarget.y - 20);
-  ctx.restore();
+  if (gpsTarget) {
+    const gx = gpsTarget.x * sx, gy = gpsTarget.y * sy;
+    ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 1.6; ctx.setLineDash([3, 2]);
+    ctx.beginPath(); ctx.moveTo(px * sx, py * sy); ctx.lineTo(gx, gy); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#22d3ee"; ctx.beginPath(); ctx.arc(gx, gy, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const pMapX = px * sx, pMapY = py * sy;
+  ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(pMapX, pMapY, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
+
+  if (interactive && !canvas.dataset.boundMap) {
+    canvas.dataset.boundMap = "1";
+    canvas.addEventListener("click", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const clickX = (ev.clientX - rect.left) / rect.width;
+      const clickY = (ev.clientY - rect.top) / rect.height;
+      const wx = Math.max(80, Math.min(WORLD_W - 80, clickX * WORLD_W));
+      const wy = Math.max(80, Math.min(WORLD_H - 80, clickY * WORLD_H));
+      setGpsDestination("Map Pin", wx, wy, true);
+    });
+  }
 }
 
 function drawArena() {
@@ -2716,768 +2790,978 @@ function drawArena() {
   const ctx = syncCanvasResolution(canvas, VIEW_W, VIEW_H);
   if (!ctx) return;
 
-  const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
-  const st = stats();
-  const bob = Math.sin(Date.now() / 220) * 2.5;
+  if (canvas !== boundCanvasEl) {
+    boundCanvasEl = canvas;
+    canvas.addEventListener("pointerdown", onArenaPointerDown);
+    canvas.addEventListener("touchstart", onArenaTouchStart, { passive: true });
+    canvas.addEventListener("touchmove", onArenaTouchMove, { passive: true });
+    canvas.addEventListener("touchend", onArenaTouchEnd, { passive: true });
+  }
 
-  ctx.save(); ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-  ctx.scale(camZoom, camZoom); ctx.translate(-camX, -camY);
+  const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
+  ctx.save(); ctx.scale(camZoom, camZoom); ctx.translate(-camX, -camY);
 
   ctx.fillStyle = getRealisticGroundPattern(ctx, world) || world.ground;
   ctx.fillRect(-140, -140, WORLD_W + 280, WORLD_H + 280);
 
-  if (state.worldId === "map1") {
-    HILL_TERRACES.forEach(h => {
-      ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.tilt || 0);
-      ctx.beginPath(); ctx.ellipse(0, 14, h.rx + 18, h.ry + 14, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(25, 56, 20, 0.42)"; ctx.fill();
+  if (world.id === "map1") {
+    for (const h of HILL_TERRACES) {
+      ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.tilt);
+      ctx.beginPath(); ctx.ellipse(0, 14, h.rx, h.ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(22, 48, 22, 0.25)"; ctx.fill();
       ctx.beginPath(); ctx.ellipse(0, 0, h.rx, h.ry, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#5ba346"; ctx.fill();
+      ctx.fillStyle = "rgba(116, 184, 72, 0.26)"; ctx.fill();
       ctx.restore();
-    });
+    }
   }
 
-  ctx.strokeStyle = world.path; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.lineWidth = 54;
-  ctx.beginPath();
-  ctx.moveTo(world.townSpawn.x, world.townSpawn.y);
-  ctx.lineTo(world.townSpawn.x, 560);
-  ctx.moveTo(world.townSpawn.x, world.townSpawn.y);
-  ctx.lineTo(world.townSpawn.x, WORLD_H - 560);
-  ctx.moveTo(world.townSpawn.x, world.townSpawn.y);
-  ctx.lineTo(560, world.townSpawn.y);
-  ctx.moveTo(world.townSpawn.x, world.townSpawn.y);
-  ctx.lineTo(WORLD_W - 560, world.townSpawn.y);
-  ctx.stroke();
+  ctx.strokeStyle = world.path; ctx.lineWidth = 44; ctx.lineCap = "round"; ctx.beginPath();
+  ctx.moveTo(0, world.townSpawn.y); ctx.lineTo(WORLD_W, world.townSpawn.y);
+  ctx.moveTo(world.townSpawn.x, 0); ctx.lineTo(world.townSpawn.x, WORLD_H); ctx.stroke();
 
-  if (state.worldId === "map1") {
-    ctx.save();
-    ctx.beginPath(); ctx.ellipse(WATER_POND.x, WATER_POND.y, WATER_POND.rx + 14, WATER_POND.ry + 12, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#5c4028"; ctx.fill();
-    ctx.beginPath(); ctx.ellipse(WATER_POND.x, WATER_POND.y, WATER_POND.rx, WATER_POND.ry, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#2b7ec2"; ctx.fill();
-    ctx.restore();
-  }
+  ctx.strokeStyle = "#8a6642"; ctx.lineWidth = 2.2; ctx.strokeRect(18, 18, WORLD_W - 36, WORLD_H - 36);
 
-  getActiveObstacles(state.worldId).forEach(obs => drawObstacle(ctx, obs));
+  ctx.beginPath(); ctx.ellipse(WATER_POND.x, WATER_POND.y, WATER_POND.rx + 14, WATER_POND.ry + 11, 0, 0, Math.PI * 2);
+  ctx.fillStyle = world.id === "map2" ? "#451a03" : "#78694e"; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(WATER_POND.x, WATER_POND.y, WATER_POND.rx, WATER_POND.ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = world.id === "map2" ? "#ea580c" : "#2589bd"; ctx.fill();
 
-  if (state.worldId === "map1") {
-    [TOWN_BUILDING, TOWN_LOBBY].forEach(b => {
-      ctx.save(); ctx.translate(b.x, b.y);
-      ctx.fillStyle = "rgba(15, 23, 42, 0.25)"; ctx.fillRect(-b.w / 2 + 6, -b.h / 2 + 10, b.w, b.h);
-      ctx.fillStyle = "#d9c29e"; ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-      ctx.strokeStyle = "#5c3618"; ctx.lineWidth = 3; ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
-      ctx.fillStyle = "#7c3f1d"; ctx.fillRect(-b.w / 2 - 8, -b.h / 2 - 22, b.w + 16, 26);
-      ctx.fillStyle = "#fffbeb"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(b.label, 0, -b.h / 2 - 5);
-      ctx.restore();
-    });
-  }
+  for (const obs of getActiveObstacles(state.worldId)) drawObstacle(ctx, obs);
 
-  TOWN_STATIONS.forEach(stn => {
-    ctx.save(); ctx.translate(stn.x, stn.y);
-    ctx.fillStyle = "#1e293b"; ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = "#f59e0b"; ctx.stroke();
-    ctx.font = "18px sans-serif"; ctx.textAlign = "center"; ctx.fillText(stn.icon, 0, 6);
-    ctx.font = "bold 10px sans-serif"; ctx.fillStyle = "#fef08a"; ctx.fillText(stn.name, 0, 34);
-    ctx.restore();
+  [TOWN_BUILDING, TOWN_LOBBY].forEach(b => {
+    drawLowPolyPolygon(ctx, [[b.x - 160, b.y + 95], [b.x + 160, b.y + 95], [b.x + 160, b.y - 25], [b.x - 160, b.y - 25]], "#5c3a21", "#1c120b", 2);
+    drawLowPolyPolygon(ctx, [[b.x - 172, b.y - 22], [b.x, b.y - 102], [b.x + 172, b.y - 22]], "#991b1b", "#1c120b", 2);
+    ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#0f172a"; ctx.fillText(b.label, b.x + 1, b.y + 42);
+    ctx.fillStyle = "#fef08a"; ctx.fillText(b.label, b.x, b.y + 41);
   });
 
-  MAP_PORTALS.forEach(p => drawPortalMonument(ctx, p));
-  MAP_LANDMARKS.filter(lm => (!lm.mapId || lm.mapId === state.worldId) && isTierAllowedOnMap(lm.tier || 1, state.worldId)).forEach(lm => drawLandmark(ctx, lm));
-
-  if (!isInTown()) {
-    ctx.save(); ctx.beginPath(); ctx.arc(px, py, CIRCLE_RADIUS, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(253, 224, 71, 0.06)"; ctx.fill();
-    ctx.lineWidth = 2.4; ctx.strokeStyle = "rgba(253, 224, 71, 0.72)"; ctx.stroke(); ctx.restore();
+  for (const stn of TOWN_STATIONS) {
+    ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#fef08a"; ctx.fillText(`${stn.icon} ${stn.name}`, stn.x, stn.y - 24);
   }
+  for (const portal of MAP_PORTALS) drawPortalMonument(ctx, portal);
 
-  drawGpsOverlay(ctx);
+  const visibleLandmarks = MAP_LANDMARKS.filter(lm => (!lm.mapId || lm.mapId === state.worldId) && isTierAllowedOnMap(lm.tier || 1, state.worldId));
+  for (const lm of visibleLandmarks) drawLandmark(ctx, lm);
+
+  if (gpsTarget) {
+    ctx.save();
+    ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
+    ctx.beginPath(); ctx.moveTo(px, py);
+    for (const wp of autoPathQueue) ctx.lineTo(wp.x, wp.y);
+    ctx.lineTo(gpsTarget.x, gpsTarget.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(gpsTarget.x, gpsTarget.y, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(34,211,238,0.22)"; ctx.fill();
+    ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#cffafe"; ctx.fillText(`🧭 ${gpsTarget.label}`, gpsTarget.x, gpsTarget.y - 22);
+    ctx.restore();
+  }
 
   for (const b of bots) {
-    if (state.worldId !== "map1") continue;
-    const bStyle = b.role?.style || "melee";
+    const bob = b.isMoving ? Math.sin(pulseTimer * 0.014 + b.x) * 3 : 0;
     drawHumanSprite(ctx, b.x, b.y, {
-      hairColor: b.hairColor || "#7c3f1d", tunicColor: b.tunicColor || "#2d5a27", skinColor: b.skinColor || "#eab693",
-      cloak: !!b.cloak, bob: Math.sin(Date.now() / 240 + b.x) * 1.5, styleKey: bStyle,
-      armorTier: b.armorTier || "T1", armorStyle: b.armorStyle || bStyle, weaponTier: b.armorTier || "T1", scale: 1.32
+      hairColor: b.hairColor, tunicColor: b.tunicColor, skinColor: b.skinColor, cloak: b.cloak,
+      bob, styleKey: b.role?.style || "melee", armorTier: b.armorTier || "T1",
+      armorStyle: b.armorStyle || b.role?.style || "melee", weaponTier: b.armorTier || "T1",
+      hasLegs: b.armorTier !== "T1", isAttacking: b.role?.kind === "combat" && !b.isMoving,
+      aimAngle: getWorldAimAngle(b.x, b.y, b.role?.style || "melee"), scale: 1.32
     });
-    const bLv = getCombatLevelForSkills(b.skills || {}, bStyle);
+    const bLv = getCombatLevelForSkills(b.skills || {}, b.role?.style || "melee");
     ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
-    ctx.fillStyle = "#fde68a"; ctx.fillText(`${b.name} (${bLv})`, b.x, b.y - 26);
+    ctx.fillStyle = "#fde68a"; ctx.fillText(`${b.name} (${bLv})`, b.x, b.y - 28 + bob);
   }
 
-  mobs.forEach((m, i) => {
-    if (!isMobVisibleOnMap(m)) return;
-    const isSel = i === activeMobIdx && isMobTargetable(m);
-    const tier = m.tier || 1;
-    const baseName = getMobDisplayName(m.kind, tier);
-    const displayLv = m.lv || MAP_NODES.find(c => c.id === m.campId)?.mobLv || 10;
-    drawMobSprite(ctx, m.x, m.y, m.kind, m.main, Math.sin(Date.now() / 220 + i) * 2, tier, m);
-    if (isSel) {
-      ctx.beginPath(); ctx.ellipse(m.x, m.y + 15, 22, 9, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = "#fde047"; ctx.lineWidth = 2; ctx.stroke();
-    }
-    if (m.animState === "alive" && !m.dead) {
-      ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
-      ctx.fillStyle = isSel ? "#fde047" : "#f8fafc";
-      ctx.fillText(`T${tier} • ${displayLv} ${baseName}`, m.x, m.y - 31);
-      const barW = 36, ratio = Math.max(0, Math.min(1, (m.hp || 0) / Math.max(1, m.maxHp || 1)));
-      ctx.fillStyle = "rgba(15,23,42,0.85)"; ctx.fillRect(m.x - barW / 2, m.y - 25, barW, 5);
-      ctx.fillStyle = ratio > 0.4 ? "#22c55e" : "#ef4444"; ctx.fillRect(m.x - barW / 2, m.y - 25, barW * ratio, 5);
-    }
-  });
-
-  const eqVis = getPlayerEquipmentVisuals();
-  const isAtk = playerAttackAnim > 0;
-  drawHumanSprite(ctx, px, py, {
-    hairColor: state.appearance?.hairColor || "#7c3f1d", tunicColor: state.appearance?.tunicColor || "#2d5a27",
-    skinColor: state.appearance?.skinColor || "#eab693", cloak: state.appearance?.cloak !== false,
-    bob, styleKey: st.activeStyle, armorTier: eqVis.armorTier, armorStyle: eqVis.armorStyle,
-    weaponTier: eqVis.weaponTier, hasLegs: eqVis.hasLegs, isAttacking: isAtk,
-    aimAngle: getWorldAimAngle(px, py, st.activeStyle), scale: 1.38
-  });
-
-  ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
-  ctx.fillStyle = "#fef08a"; ctx.fillText(`${state.name} (${st.activeCp} CP)`, px, py - 28 + bob);
-
-  for (let i = spellProjectiles.length - 1; i >= 0; i--) {
-    const sp = spellProjectiles[i];
-    sp.t = Math.min(1, (sp.t || 0) + (sp.speed || 0.25));
-    const curX = sp.x1 + (sp.x2 - sp.x1) * sp.t, curY = sp.y1 + (sp.y2 - sp.y1) * sp.t;
-    ctx.save(); ctx.beginPath(); ctx.arc(curX, curY, 6, 0, Math.PI * 2);
-    ctx.fillStyle = sp.profile?.primary || "#fb923c"; ctx.fill(); ctx.restore();
-    if (sp.t >= 1) spellProjectiles.splice(i, 1);
+  const renderables = [];
+  for (let i = 0; i < mobs.length; i++) {
+    const m = mobs[i];
+    if (!isMobVisibleOnMap(m)) continue;
+    renderables.push({ sortY: m.y, draw: () => {
+      const bob = m.animState === "alive" ? Math.sin(pulseTimer * 0.004 + i) * 2.5 : 0;
+      drawMobSprite(ctx, m.x, m.y, m.kind, m.main, bob, m.tier || 1, m);
+      if (m.animState === "alive") {
+        const mobLv = m.lv || MAP_NODES.find(c => c.id === m.campId)?.mobLv || 10;
+        const mobTitle = `${mobLv} ${getMobDisplayName(m.kind, m.tier || 1)}`;
+        ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
+        ctx.fillStyle = "#0f172a"; ctx.fillText(mobTitle, m.x + 1, m.y - 31 + bob);
+        ctx.fillStyle = i === activeMobIdx ? "#fef08a" : "#ffffff"; ctx.fillText(mobTitle, m.x, m.y - 32 + bob);
+        const bw = 38, bh = 5, pct = Math.max(0, Math.min(1, (m.hp ?? m.maxHp) / Math.max(1, m.maxHp)));
+        ctx.fillStyle = "rgba(15,23,42,0.85)"; ctx.fillRect(m.x - bw / 2, m.y - 26 + bob, bw, bh);
+        ctx.fillStyle = pct > 0.45 ? "#22c55e" : "#ef4444"; ctx.fillRect(m.x - bw / 2, m.y - 26 + bob, bw * pct, bh);
+      }
+    }});
   }
 
-  for (let i = dmgFloats.length - 1; i >= 0; i--) {
-    const f = dmgFloats[i];
-    ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
-    ctx.fillStyle = f.color || "#fef08a"; ctx.fillText(f.txt, f.x, f.y);
-    f.y -= 1.2; f.life--;
-    if (f.life <= 0) dmgFloats.splice(i, 1);
+  const pVis = getPlayerEquipmentVisuals();
+  renderables.push({ sortY: py, draw: () => {
+    const isAttacking = playerAttackAnim > 0 || state.task?.type === "combat";
+    const pBob = (walkGoal || gpsTarget) ? Math.sin(pulseTimer * 0.016) * 3 : Math.sin(pulseTimer * 0.004) * 1.5;
+    drawHumanSprite(ctx, px, py, {
+      hairColor: state.appearance?.hairColor || "#7c3f1d",
+      tunicColor: state.appearance?.tunicColor || "#2d5a27",
+      skinColor: state.appearance?.skinColor || "#eab693",
+      cloak: state.appearance?.cloak !== false, bob: pBob, styleKey: pVis.styleKey,
+      armorTier: pVis.armorTier, armorStyle: pVis.armorStyle, weaponTier: pVis.weaponTier,
+      hasLegs: pVis.hasLegs, isAttacking, aimAngle: getWorldAimAngle(px, py, pVis.styleKey), scale: 1.38
+    });
+    ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#38bdf8"; ctx.fillText(state.name, px, py - 30 + pBob);
+  }});
+
+  renderables.sort((a, b) => a.sortY - b.sortY);
+  for (const r of renderables) r.draw();
+
+  if (state.task?.type === "combat") {
+    ctx.save(); ctx.beginPath(); ctx.arc(px, py, CIRCLE_RADIUS, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(250, 204, 21, 0.08)"; ctx.fill();
+    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]); ctx.stroke(); ctx.restore();
   }
 
+  for (const proj of spellProjectiles) {
+    const cx = proj.x1 + (proj.x2 - proj.x1) * proj.t, cy = proj.y1 + (proj.y2 - proj.y1) * proj.t;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(proj.y2 - proj.y1, proj.x2 - proj.x1));
+    ctx.fillStyle = proj.profile.primary; ctx.beginPath(); ctx.ellipse(0, 0, 12, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = proj.profile.core; ctx.beginPath(); ctx.ellipse(2, 0, 6, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  for (const b of spellBursts) {
+    ctx.save(); ctx.strokeStyle = b.color; ctx.lineWidth = 2.5; ctx.globalAlpha = Math.max(0, b.life / 14);
+    ctx.beginPath(); ctx.arc(b.x, b.y, (14 - b.life) * 2.2, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  }
+
+  for (const f of dmgFloats) {
+    ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#0f172a"; ctx.fillText(f.txt, f.x + 1, f.y + 1);
+    ctx.fillStyle = f.color; ctx.fillText(f.txt, f.x, f.y);
+  }
   ctx.restore();
-}
-
-function renderCenterTabOverlay() {
-  if (!centerTabOpen) return "";
-  const w = WORLDS.find(x => x.id === state.worldId) || WORLDS[0];
-  const worldMobs = mobs.filter(m => isMobTargetable(m));
-  const worldLandmarks = MAP_LANDMARKS.filter(l => (!l.mapId || l.mapId === state.worldId) && isTierAllowedOnMap(l.tier || 1, state.worldId));
-  const worldCamps = MOB_CAMPS.filter(c => c.mapId === state.worldId && isTierAllowedOnMap(c.tier || 1, state.worldId));
-
-  const mapW = 366, mapH = 260;
-  const toMapX = wx => Math.max(8, Math.min(mapW - 8, (wx / WORLD_W) * mapW));
-  const toMapY = wy => Math.max(8, Math.min(mapH - 8, (wy / WORLD_H) * mapH));
-
-  let bodyHtml = "";
-  if (centerTabView === "map") {
-    bodyHtml = `
-      <div class="space-y-2">
-        <div class="flex items-center justify-between text-[11px] text-slate-300">
-          <span>Tap map to set GPS route & auto-path</span>
-          ${gpsTarget ? `<button onclick="clearGpsDestination()" class="px-2 py-0.5 rounded bg-rose-700 text-white font-bold">Clear GPS</button>` : ""}
-        </div>
-        <div class="relative rounded-xl overflow-hidden border border-amber-500/40 bg-slate-950" style="width:${mapW}px;height:${mapH}px;">
-          <svg width="${mapW}" height="${mapH}" onclick="handleMinimapClick(event, ${mapW}, ${mapH})" class="block cursor-crosshair">
-            <rect width="${mapW}" height="${mapH}" fill="${w.ground}" opacity="0.55" />
-            <line x1="${toMapX(w.townSpawn.x)}" y1="${toMapY(w.townSpawn.y)}" x2="${toMapX(w.townSpawn.x)}" y2="12" stroke="${w.path}" stroke-width="3" />
-            <line x1="${toMapX(w.townSpawn.x)}" y1="${toMapY(w.townSpawn.y)}" x2="${toMapX(w.townSpawn.x)}" y2="${mapH - 12}" stroke="${w.path}" stroke-width="3" />
-            <line x1="${toMapX(w.townSpawn.x)}" y1="${toMapY(w.townSpawn.y)}" x2="12" y2="${toMapY(w.townSpawn.y)}" stroke="${w.path}" stroke-width="3" />
-            <line x1="${toMapX(w.townSpawn.x)}" y1="${toMapY(w.townSpawn.y)}" x2="${mapW - 12}" y2="${toMapY(w.townSpawn.y)}" stroke="${w.path}" stroke-width="3" />
-            ${worldLandmarks.map(l => `<circle cx="${toMapX(l.x)}" cy="${toMapY(l.y)}" r="3.3" fill="${l.kind === "rock" ? "#cbd5e1" : l.kind === "tree" ? "#4ade80" : "#38bdf8"}" />`).join("")}
-            ${worldMobs.map(m => `<circle cx="${toMapX(m.x)}" cy="${toMapY(m.y)}" r="2.6" fill="#f87171" />`).join("")}
-            ${gpsTarget ? `<line x1="${toMapX(px)}" y1="${toMapY(py)}" x2="${toMapX(gpsTarget.x)}" y2="${toMapY(gpsTarget.y)}" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" /><circle cx="${toMapX(gpsTarget.x)}" cy="${toMapY(gpsTarget.y)}" r="5" fill="#38bdf8" stroke="#fff" stroke-width="1.2" />` : ""}
-            <circle cx="${toMapX(px)}" cy="${toMapY(py)}" r="5.5" fill="#fde047" stroke="#0f172a" stroke-width="1.5" />
-          </svg>
-        </div>
-        <div class="grid grid-cols-3 gap-1.5 text-[10px] font-bold">
-          <button onclick="setGpsDestination('${w.townSpawn.label}', ${w.townSpawn.x}, ${w.townSpawn.y}, true)" class="py-1.5 rounded-lg bg-amber-900/60 border border-amber-500/40 text-amber-200">🧭 Plaza</button>
-          <button onclick="setGpsDestination('Merchant Tent', 2010, 1965, true)" class="py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-slate-200">⚖️ Market</button>
-          <button onclick="setGpsDestination('Runic Obelisk', 2150, 1825, true)" class="py-1.5 rounded-lg bg-sky-900/60 border border-sky-500/40 text-sky-200">🔷 Obelisk</button>
-        </div>
-      </div>
-    `;
-  } else if (centerTabView === "camps") {
-    bodyHtml = `
-      <div class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
-        ${worldCamps.map(c => {
-          const pos = tileToWorld(c.tx, c.ty);
-          return `<button onclick="setGpsDestination('${c.name.replace(/'/g, "")}', ${pos.x}, ${pos.y}, true)" class="w-full p-2 rounded-xl bg-slate-900/90 border border-rose-500/30 flex items-center justify-between text-left">
-            <div><div class="text-xs font-extrabold text-rose-200">${c.name}</div><div class="text-[10px] text-slate-400">Lv.${c.mobLv} • ${c.xp} XP • ${c.gold[0]}–${c.gold[1]}g</div></div>
-            <span class="px-2 py-1 rounded-lg bg-sky-600 text-white text-[10px] font-extrabold">Auto-Path</span>
-          </button>`;
-        }).join("")}
-      </div>
-    `;
-  } else {
-    bodyHtml = `
-      <div class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
-        ${worldLandmarks.map(l => `<button onclick="setGpsDestination('${l.label.replace(/'/g, "")}', ${l.x}, ${l.y + 38}, true)" class="w-full p-2 rounded-xl bg-slate-900/90 border border-emerald-500/30 flex items-center justify-between text-left">
-          <div><div class="text-xs font-extrabold text-emerald-200">${l.kind === "rock" ? "⛏️" : l.kind === "tree" ? "🪓" : "✨"} T${l.tier} • ${l.label}</div><div class="text-[10px] text-slate-400">${l.kind.toUpperCase()}</div></div>
-          <span class="px-2 py-1 rounded-lg bg-sky-600 text-white text-[10px] font-extrabold">Auto-Path</span>
-        </button>`).join("")}
-      </div>
-    `;
-  }
-
-  return `
-    <div id="center-tab-overlay" class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
-      <div class="mmo-card rounded-2xl w-full max-w-[392px] p-3 space-y-2.5 border-amber-400/60">
-        <div class="flex items-center justify-between">
-          <div>
-            <div class="text-xs font-extrabold text-amber-300">🧭 ${w.name}</div>
-            <div class="text-[10px] text-slate-400">${gpsTarget ? `Route: ${gpsTarget.label}` : "Tap any point or destination to auto-path"}</div>
-          </div>
-          <button onclick="closeCenterTab()" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
-        </div>
-        <div class="grid grid-cols-3 gap-1.5 text-[10px] font-extrabold">
-          <button onclick="openCenterTab('map')" class="py-1.5 rounded-lg ${centerTabView === "map" ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-200"}">🗺️ Map</button>
-          <button onclick="openCenterTab('camps')" class="py-1.5 rounded-lg ${centerTabView === "camps" ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-200"}">⚔️ Camps (${worldCamps.length})</button>
-          <button onclick="openCenterTab('nodes')" class="py-1.5 rounded-lg ${centerTabView === "nodes" ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-200"}">⛏️ Nodes (${worldLandmarks.length})</button>
-        </div>
-        ${bodyHtml}
-      </div>
-    </div>
-  `;
-}
-
-function handleMinimapClick(e, mapW, mapH) {
-  const rect = e.currentTarget.getBoundingClientRect();
-  const mx = (e.clientX - rect.left) * (mapW / rect.width);
-  const my = (e.clientY - rect.top) * (mapH / rect.height);
-  const wx = Math.max(80, Math.min(WORLD_W - 80, (mx / mapW) * WORLD_W));
-  const wy = Math.max(80, Math.min(WORLD_H - 80, (my / mapH) * WORLD_H));
-  setGpsDestination("Map Pin", wx, wy, true);
-}
-
-function renderCombatTab() {
-  const w = WORLDS.find(x => x.id === state.worldId) || WORLDS[0];
-  const st = stats();
-  const activeStyle = st.activeStyle;
-  const hpPct = Math.max(0, Math.min(100, Math.round((playerHp / Math.max(1, st.maxHp)) * 100)));
-  const isAttacking = state.task?.type === "combat";
-  const isGathering = state.task?.type === "gather";
-  const gatherAct = isGathering ? GATHER_ACTIONS.find(a => a.id === state.task.actionId) : null;
-  const activeEvent = getActiveScheduledEvent();
-
-  const chatRows = (state.chat || []).slice(-3).map(m =>
-    `<div class="text-[10px] leading-snug text-slate-200 truncate"><span class="text-amber-300 font-bold">${m.who}:</span> ${m.msg}</div>`
-  ).join("");
-
-  return `
-    <div class="relative h-full w-full overflow-hidden bg-[#14110f]">
-      <canvas id="arena-canvas" width="${VIEW_W}" height="${VIEW_H}"
-        onpointerdown="onArenaPointerDown(event)" ontouchstart="onArenaTouchStart(event)" ontouchmove="onArenaTouchMove(event)" ontouchend="onArenaTouchEnd(event)"
-        class="w-full h-full block"></canvas>
-
-      <!-- Top HUD Bar -->
-      <div class="fixed top-2 inset-x-2 z-20 flex items-center justify-between gap-1.5 pointer-events-none">
-        <div class="pointer-events-auto mmo-card rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-[11px]">
-          <div>
-            <div class="font-extrabold text-amber-300 leading-tight">${state.name}</div>
-            <div class="text-[10px] text-slate-300">⚔️ ${st.activeCp} CP • ❤️ ${Math.ceil(playerHp)}/${st.maxHp} (${hpPct}%)</div>
-          </div>
-        </div>
-        <div class="pointer-events-auto flex items-center gap-1">
-          <button onclick="openCenterTab('map')" class="mmo-card rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold text-sky-300">🧭 Map</button>
-          <button onclick="cycleZoom()" class="mmo-card rounded-xl px-2 py-1.5 text-[11px] font-extrabold text-amber-200">${Math.round(camZoom * 100)}%</button>
-          <button onclick="snapCameraToPlayer()" class="mmo-card rounded-xl px-2 py-1.5 text-[11px] font-extrabold text-emerald-300">◎</button>
-        </div>
-      </div>
-
-      <!-- Event / GPS Status Pill -->
-      <div class="fixed top-12 left-2 z-20 pointer-events-none flex flex-col gap-1">
-        <div class="mmo-card rounded-lg px-2 py-0.5 text-[10px] text-amber-200 font-bold">
-          ${w.name.split(" (")[0]} • ${activeEvent.active.name.split(" (")[0]} (${activeEvent.minsLeft}m)
-        </div>
-        ${gpsTarget ? `<div class="pointer-events-auto mmo-card rounded-lg px-2 py-0.5 text-[10px] text-sky-300 font-bold flex items-center gap-1.5">
-          <span>🧭 ${gpsTarget.label}</span>
-          <button onclick="clearGpsDestination()" class="text-rose-300">✕</button>
-        </div>` : ""}
-      </div>
-
-      <!-- Compact Chat Strip -->
-      ${state.chatOpen ? `
-      <div class="fixed bottom-[4.45rem] left-2 z-20 w-[235px] mmo-card rounded-xl p-2 space-y-1">
-        <div class="flex items-center justify-between text-[10px] font-extrabold text-amber-300">
-          <span>💬 ${state.chatMode.toUpperCase()}</span>
-          <button onclick="toggleChatStrip()" class="text-slate-400">▾</button>
-        </div>
-        <div class="space-y-0.5">${chatRows}</div>
-        <div class="flex gap-1 pt-0.5">
-          <input id="chat-inp" onkeydown="if(event.key==='Enter')sendChat()" placeholder="Say something..."
-            class="w-full px-2 py-1 rounded-lg bg-slate-950/90 border border-amber-500/30 text-[10px] text-white outline-none" />
-          <button onclick="sendChat()" class="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-extrabold">➤</button>
-        </div>
-      </div>` : `
-      <button onclick="toggleChatStrip()" class="fixed bottom-[4.45rem] left-2 z-20 mmo-card rounded-xl px-2.5 py-1.5 text-[10px] font-extrabold text-amber-300">💬 Chat</button>`}
-
-      <!-- Action / Stop Controls -->
-      <div class="fixed bottom-[4.45rem] right-2.5 z-20 flex flex-col items-end gap-1.5">
-        ${isGathering ? `
-          <div class="mmo-card rounded-lg px-2 py-1 text-[10px] text-emerald-300 font-bold">⛏️ ${gatherAct?.name || "Gathering"}</div>
-          <button onclick="stopGatherTask()" class="stop-btn px-3.5 py-2 rounded-xl text-xs font-extrabold text-white">⏹ Stop</button>
-        ` : isAttacking ? `
-          <button onclick="toggleAttack()" class="stop-btn px-4 py-2.5 rounded-xl text-xs font-extrabold text-white">⏹ Stop Atk</button>
-        ` : `
-          <button onclick="toggleAttack()" class="atk-btn px-4 py-2.5 rounded-xl text-xs font-extrabold text-amber-100">⚔️ Attack (${STYLES[activeStyle]?.name || "Melee"})</button>
-        `}
-        <button onclick="toggleAfkMode()" class="mmo-card rounded-xl px-2.5 py-1 text-[10px] font-extrabold ${state.afkMode ? "text-emerald-300 border-emerald-400" : "text-slate-300"}">
-          ${state.afkMode ? "🧪 AFK ON" : "🧪 AFK Off"}
-        </button>
-      </div>
-
-      ${targetMenu ? `
-      <div style="left:${targetMenu.x}px;top:${targetMenu.y}px;" class="fixed z-30 w-40 mmo-card rounded-xl p-1.5 space-y-1 text-[11px]">
-        <div class="px-1.5 py-0.5 font-extrabold text-amber-300 truncate">${targetMenu.name}</div>
-        <button onclick="startWhisper('${targetMenu.name.replace(/'/g, "")}')" class="w-full py-1 px-2 rounded-lg bg-slate-800 text-left font-bold">💬 Whisper</button>
-        <button onclick="inviteToParty('${targetMenu.name.replace(/'/g, "")}')" class="w-full py-1 px-2 rounded-lg bg-slate-800 text-left font-bold">🎉 Party</button>
-        <button onclick="addFriend('${targetMenu.name.replace(/'/g, "")}')" class="w-full py-1 px-2 rounded-lg bg-slate-800 text-left font-bold">⭐ Friend</button>
-        <button onclick="closeTargetMenu()" class="w-full py-1 px-2 rounded-lg bg-rose-900/60 text-rose-200 font-bold">Close</button>
-      </div>` : ""}
-
-      ${mobInspectModal ? `
-      <div class="fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
-        <div class="mmo-card rounded-2xl w-full max-w-xs p-3.5 space-y-2.5 border-rose-400/50">
-          <div class="flex justify-between items-start">
-            <div>
-              <div class="text-sm font-extrabold text-rose-300">${mobInspectModal.name}</div>
-              <div class="text-[11px] text-slate-300">${mobInspectModal.campName} • HP ${mobInspectModal.hp}/${mobInspectModal.maxHp}</div>
-            </div>
-            <button onclick="closeMobInspect()" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold text-xs">✕</button>
-          </div>
-          <div class="text-[11px] text-amber-200">XP: ${mobInspectModal.xp} • Gold: ${mobInspectModal.goldMin}–${mobInspectModal.goldMax}g • Max Hit: ${mobInspectModal.maxHit}</div>
-          <button onclick="attackInspectedMob()" class="w-full py-2 rounded-xl bg-gradient-to-b from-rose-500 to-rose-700 text-white font-extrabold text-xs">⚔️ Engage Target</button>
-        </div>
-      </div>` : ""}
-
-      ${portalChooseModal ? `
-      <div class="fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
-        <div class="mmo-card rounded-2xl w-full max-w-xs p-3.5 space-y-2 border-sky-400/60">
-          <div class="flex justify-between items-center">
-            <div class="text-sm font-extrabold text-sky-300">🔷 ${portalChooseModal.name}</div>
-            <button onclick="portalChooseModal=null;render();" class="w-7 h-7 rounded-lg bg-slate-800 text-white text-xs font-bold">✕</button>
-          </div>
-          <button onclick="warpToWorld('map1')" class="w-full p-2 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-left text-xs font-bold text-emerald-200">🌲 Verdant Frontier (T1–T3)</button>
-          <button onclick="warpToWorld('map2')" class="w-full p-2 rounded-xl bg-orange-950/80 border border-orange-500/40 text-left text-xs font-bold text-orange-200">🌋 Obsidian Caldera (T4–T6)</button>
-          <button onclick="warpToWorld('map3')" class="w-full p-2 rounded-xl bg-sky-950/80 border border-sky-500/40 text-left text-xs font-bold text-sky-200">❄️ Frostbound Reach (T7–T8)</button>
-        </div>
-      </div>` : ""}
-
-      ${renderCenterTabOverlay()}
-    </div>
-  `;
-}
-
-function toggleChatStrip() { state.chatOpen = !state.chatOpen; save(); render(); }
-function sendChat() {
-  const inp = document.getElementById("chat-inp");
-  const txt = inp?.value?.trim();
-  if (!txt) return;
-  state.chat.push({ ch: state.chatMode.toUpperCase(), who: `${state.name}`, msg: txt });
-  if (state.chat.length > 30) state.chat.shift();
-  inp.value = "";
-  save(); render();
 }
 
 function toggleAttack() {
   if (state.task?.type === "combat") {
-    state.task = null; tickMs = 0; banner("Stopped attacking."); save(); render(); return;
+    state.task = null; tickMs = 0; playerAttackAnim = 0;
+    banner("Stopped attacking."); save(); render(); return;
   }
-  if (isInTown()) { banner("🏛️ Leave the town plaza to fight mobs."); return; }
-  const req = checkStyleRequirement(getEffectiveCombatStyle());
+  const activeStyle = getEffectiveCombatStyle();
+  const req = checkStyleRequirement(activeStyle);
   if (!req.ok) { banner(req.reason); return; }
+  if (isInTown()) { respawnAtSpawn("⚔️ Left town plaza for combat."); }
   lockNearestMob();
   state.task = { type: "combat", campId: state.campId }; tickMs = 0;
+  banner(`⚔️ Attacking with ${STYLES[activeStyle].name}...`);
   save(); render();
 }
 
-function renderGearTab() {
+function gameLoop() {
+  const now = Date.now(), elapsed = Math.max(16, Math.min(1000, now - lastTickAt));
+  lastTickAt = now; pulseTimer += elapsed;
+  if (playerAttackAnim > 0) playerAttackAnim = Math.max(0, playerAttackAnim - elapsed);
+
+  for (let i = spellProjectiles.length - 1; i >= 0; i--) {
+    spellProjectiles[i].t += spellProjectiles[i].speed;
+    if (spellProjectiles[i].t >= 1) {
+      spellBursts.push({ x: spellProjectiles[i].x2, y: spellProjectiles[i].y2, color: spellProjectiles[i].profile.burst, life: 14 });
+      spellProjectiles.splice(i, 1);
+    }
+  }
+  for (let i = spellBursts.length - 1; i >= 0; i--) { spellBursts[i].life--; if (spellBursts[i].life <= 0) spellBursts.splice(i, 1); }
+  for (let i = dmgFloats.length - 1; i >= 0; i--) { dmgFloats[i].y -= 1.05; dmgFloats[i].life--; if (dmgFloats[i].life <= 0) dmgFloats.splice(i, 1); }
+
+  if (!state.afkMode) rechargeIdlePool(elapsed);
+  advanceLiveChatClock(elapsed);
+  advanceLandmarks(elapsed);
+  updateMovement();
+  advanceMobs(elapsed);
+  advanceBots(elapsed);
+
   const st = stats();
-  return `
-    <div class="h-full overflow-y-auto p-3 space-y-3">
-      <div class="mmo-card rounded-2xl p-3 flex items-center justify-between">
-        <div>
-          <div class="text-sm font-extrabold text-amber-300">${state.name} • ${st.activeCp} CP</div>
-          <div class="text-[11px] text-slate-300">ATK ${st.basePower} • DEF ${st.def} • CRIT ${st.crit}%</div>
-        </div>
-        <div class="flex gap-1">
-          ${["melee", "range", "mage"].map(k => `<button onclick="state.style='${k}';save();render();" class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold ${st.activeStyle === k ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-200"}">${STYLES[k].icon}</button>`).join("")}
-        </div>
-      </div>
+  playerHp = Math.min(st.maxHp, playerHp + elapsed * 0.002);
+  tryAutoEatIfNeeded();
 
-      <div class="mmo-card rounded-2xl p-3">
-        <div class="text-xs font-extrabold text-amber-300 mb-2">Equipped Slots</div>
-        <div class="grid grid-cols-3 gap-2">
-          ${GEAR_SLOTS.map(slot => {
-            const g = slot === "Tool" ? null : state.gearBag.find(x => x.uid === state.equipped[slot]);
-            const baseId = slot === "Tool" ? state.equipped.Tool : g?.baseId;
-            const item = baseId ? ITEMS[baseId] : null;
-            return `<button onclick="openGearSlotPopup('${slot}')" class="p-2 rounded-xl text-center ${item ? "rs-slot-active" : "rs-slot-empty"}">
-              ${item ? `${render25DGearSvg(baseId, 34)}<div class="text-[10px] font-bold text-amber-100 truncate mt-1">${item.name}${g?.plus ? ` +${g.plus}` : ""}</div>` : `<div class="h-9 flex items-center justify-center text-[10px] text-slate-500">${slot}</div>`}
-            </button>`;
-          }).join("")}
-        </div>
-      </div>
+  const isAfk = !!state.afkMode;
+  if (isAfk && (state.idleRemainingMs || 0) <= 0) {
+    stopAfkSession("⏱️ 10-hour AFK cap reached for this 24h cycle.");
+  } else if (state.task?.type === "combat") {
+    const activeStyle = getEffectiveCombatStyle();
+    const req = checkStyleRequirement(activeStyle);
+    if (!req.ok) {
+      state.task = null; tickMs = 0;
+      if (isAfk) stopAfkSession(`⏸️ AFK stopped: ${req.reason}`);
+      else { banner(req.reason); render(); }
+    } else {
+      let inRange = mobsInCircle();
+      if (state.autoEngage && inRange.length === 0) {
+        let nearest = null, bestD = Infinity;
+        for (const m of mobs) {
+          if (!isMobTargetable(m)) continue;
+          const d = Math.hypot(m.x - px, m.y - py);
+          if (d < bestD) { bestD = d; nearest = m; }
+        }
+        if (nearest && bestD > CIRCLE_RADIUS - 12) {
+          const step = moveWithSlide({ startX: px, startY: py, targetX: nearest.x, targetY: nearest.y, maxRange: 14, radius: PLAYER_RADIUS, mapId: state.worldId });
+          px = step.x; py = step.y;
+          if (!freeCam) { camX = px - (VIEW_W / camZoom) / 2; camY = py - (VIEW_H / camZoom) / 2; clampCam(); }
+        }
+        inRange = mobsInCircle();
+      }
 
-      ${gearSlotPopup ? (() => {
-        const g = gearSlotPopup.uid ? state.gearBag.find(x => x.uid === gearSlotPopup.uid) : null;
-        const baseId = gearSlotPopup.slot === "Tool" ? state.equipped.Tool : g?.baseId;
-        const item = baseId ? ITEMS[baseId] : null;
-        const req = g && item ? getUpgradeRequirement(g, item) : null;
-        return `<div class="mmo-card rounded-2xl p-3 border-amber-400/60 space-y-2">
-          <div class="flex justify-between items-center">
-            <div class="text-xs font-extrabold text-amber-300">${item ? item.name : gearSlotPopup.slot}</div>
-            <button onclick="closeGearSlotPopup()" class="text-xs text-slate-400">✕</button>
-          </div>
-          ${g && item ? `<div class="text-[11px] text-slate-300">${formatGearStatsSummary(g, item)}</div>` : ""}
-          ${req ? `<button onclick="upgradeGearByUid('${g.uid}')" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">⚒️ Upgrade (${req.matNeeded}x ${ITEMS[req.matId]?.name} + ${req.goldNeeded}g • ${Math.round((1 - req.failChance) * 100)}%)</button>` : ""}
-          ${item ? `<button onclick="takeOffEquippedSlot('${gearSlotPopup.slot}')" class="w-full py-1.5 rounded-xl bg-rose-900/70 text-rose-200 font-bold text-xs">Unequip</button>` : ""}
-        </div>`;
-      })() : ""}
-    </div>
-  `;
+      const interval = activeStyle === "mage" ? MAGE_ATTACK_INTERVAL_MS : DEFAULT_ATTACK_INTERVAL_MS;
+      tickMs += elapsed;
+      if (tickMs >= interval) {
+        tickMs -= interval;
+        if (isAfk && !ensureAfkTickCharge(true)) {
+          stopAfkSession("🧪 AFK stopped — out of Skill Pots!");
+        } else {
+          if (isAfk) {
+            state.idleRemainingMs = Math.max(0, (state.idleRemainingMs || 0) - interval);
+            state.afkPotCharges = Math.max(0, (state.afkPotCharges || 0) - 1);
+          }
+          if (inRange.length > 0) {
+            playerAttackAnim = 240;
+            if (activeStyle === "range" && req.ammoId) state.bank[req.ammoId] = Math.max(0, (state.bank[req.ammoId] || 0) - 1);
+            if (activeStyle === "mage" && req.runeId) state.bank[req.runeId] = Math.max(0, (state.bank[req.runeId] || 0) - 1);
+
+            const target = inRange[0];
+            activeMobIdx = mobs.indexOf(target);
+            const camp = MAP_NODES.find(c => c.id === target.campId) || MAP_NODES[1];
+            const potSpec = isAfk && SKILL_POTION_TIERS[state.afkPotId] ? SKILL_POTION_TIERS[state.afkPotId] : null;
+            const dmg = Math.max(1, Math.round(st.autoMax * (0.8 + Math.random() * 0.35) + (potSpec ? potSpec.passiveDamage : 0)));
+            const killed = recordMobHit(target, camp, { id: "player" }, true, getCombatSkillLevel(activeStyle), dmg, activeStyle, req.runeId);
+            if (killed) {
+              state.totalKills++;
+              const gMin = camp.gold?.[0] ?? 5, gMax = camp.gold?.[1] ?? 15;
+              const ev = getActiveScheduledEvent().active;
+              const goldMult = (ev?.type === "boss" && ev.mapId === state.worldId) ? 1.4 : 1.0;
+              const goldGain = Math.max(1, Math.round((gMin + Math.floor(Math.random() * (gMax - gMin + 1))) * goldMult));
+              state.gold += goldGain;
+              grantCombatExp(activeStyle, camp.xp || 40, isAfk ? IDLE_EFFICIENCY : 1);
+              save();
+            }
+
+            if (!isAfk) {
+              const incoming = Math.max(1, (camp.maxHit || 4) - Math.floor(st.def * 0.2));
+              playerHp = Math.max(0, playerHp - incoming);
+              if (playerHp <= 0) {
+                respawnAtSpawn("💀 Knocked out! Respawned at Plaza.");
+              }
+            }
+          }
+        }
+      }
+    }
+  } else if (state.task?.type === "gather") {
+    const act = GATHER_ACTIONS.find(a => a.id === state.task.actionId);
+    const tool = act ? getBestTool(act.toolType) : null;
+    if (!act || !tool) {
+      state.task = null; tickMs = 0; gatherProgressMs = 0;
+      if (isAfk) stopAfkSession("⛏️ AFK gathering stopped — missing required tool.");
+      else { banner("Missing required tool."); render(); }
+    } else {
+      tickMs += elapsed;
+      gatherProgressMs = Math.min(act.ms, tickMs);
+      if (tickMs >= act.ms) {
+        tickMs -= act.ms;
+        gatherProgressMs = 0;
+        if (isAfk && !ensureAfkTickCharge(true)) {
+          stopAfkSession("🧪 AFK gathering stopped — out of Skill Pots!");
+        } else {
+          if (isAfk) {
+            state.idleRemainingMs = Math.max(0, (state.idleRemainingMs || 0) - act.ms);
+            state.afkPotCharges = Math.max(0, (state.afkPotCharges || 0) - 1);
+          }
+          const yieldQty = getGatherYieldQty(act);
+          const evBonus = getSkillingEventBonus(act.skill);
+          const xpGain = Math.max(1, Math.round(act.xp * evBonus.xpMult * (isAfk ? IDLE_EFFICIENCY : 1)));
+          state.bank[act.outId] = (state.bank[act.outId] || 0) + yieldQty;
+          state.skills[act.skill] = (state.skills[act.skill] || 0) + xpGain;
+          triggerXpToast(act.skill, xpGain);
+          tryAutoCraftFromGather(act.outId);
+          save();
+        }
+      }
+    }
+  }
+
+  if (tab === "combat") {
+    drawArena();
+    updateCombatHud();
+    if (centerTabOpen && centerTabView === "map") render25DWorldMapCanvas("center-map-canvas", { interactive: true });
+  }
 }
 
-function renderBagTab() {
-  const bankEntries = Object.entries(state.bank || {}).filter(([, q]) => (q || 0) > 0 && ITEMS[arguments[0]] !== undefined || (arguments[0] === undefined));
-  const itemsList = Object.entries(state.bank || {}).filter(([id, q]) => (q || 0) > 0 && ITEMS[id]);
-  const localBank = getLocalMapBank(state.worldId);
-  const localEntries = Object.entries(localBank).filter(([id, q]) => (q || 0) > 0 && ITEMS[id]);
-
-  return `
-    <div class="h-full overflow-y-auto p-3 space-y-3">
-      <div class="mmo-card rounded-2xl p-3 flex items-center justify-between">
-        <div>
-          <div class="text-xs font-extrabold text-amber-300">🪙 ${Math.floor(state.gold || 0).toLocaleString()} Gold</div>
-          <div class="text-[10px] text-slate-400">Bag: ${itemsList.length} stacks • Gear: ${state.gearBag.length} pieces</div>
-        </div>
-        <button onclick="vaultOpen=!vaultOpen;render();" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-[10px] font-extrabold text-sky-300">${vaultOpen ? "Hide Map Bank" : "Map Bank"}</button>
-      </div>
-
-      ${vaultOpen ? `<div class="mmo-card rounded-2xl p-3 space-y-2 border-sky-500/40">
-        <div class="text-xs font-extrabold text-sky-300">🏦 Local Bank (${state.worldId.toUpperCase()})</div>
-        ${localEntries.length ? localEntries.map(([id, q]) => `<div class="flex items-center justify-between text-xs py-1 border-b border-slate-800">
-          <span>${ITEMS[id].icon} ${ITEMS[id].name} x${q}</span>
-          <button onclick="withdrawFromLocalBank('${id}', ${q})" class="px-2 py-0.5 rounded bg-sky-600 text-white text-[10px] font-bold">Take All</button>
-        </div>`).join("") : `<div class="text-[11px] text-slate-400">No items stored in this map's bank.</div>`}
-      </div>` : ""}
-
-      ${state.gearBag.length ? `<div class="mmo-card rounded-2xl p-3 space-y-2">
-        <div class="text-xs font-extrabold text-amber-300">⚔️ Gear Bag</div>
-        ${state.gearBag.map(g => {
-          const it = ITEMS[g.baseId];
-          if (!it) return "";
-          const isEq = state.equipped[it.cat] === g.uid;
-          return `<div class="flex items-center justify-between p-2 rounded-xl bg-slate-900/80 border border-slate-700/60">
-            <div class="flex items-center gap-2">${render25DGearSvg(g.baseId, 30)}<div><div class="text-xs font-bold">${it.name}${g.plus ? ` +${g.plus}` : ""}</div><div class="text-[10px] text-slate-400">${g.rarity} • ${formatGearStatsSummary(g, it)}</div></div></div>
-            <button onclick="toggleEquipGear('${g.uid}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold ${isEq ? "bg-emerald-700 text-white" : "bg-amber-500 text-slate-950"}">${isEq ? "Equipped" : "Equip"}</button>
-          </div>`;
-        }).join("")}
-      </div>` : ""}
-
-      <div class="mmo-card rounded-2xl p-3 space-y-2">
-        <div class="text-xs font-extrabold text-amber-300">🎒 Items & Supplies</div>
-        ${itemsList.length ? itemsList.map(([id, q]) => {
-          const it = ITEMS[id];
-          return `<div class="flex items-center justify-between py-1.5 border-b border-slate-800/70 text-xs">
-            <div><span class="font-bold">${it.icon} ${it.name}</span> <span class="text-amber-300 font-bold">x${q}</span></div>
-            <div class="flex gap-1">
-              ${it.cat === "Tool" ? `<button onclick="equipToolById('${id}')" class="px-2 py-1 rounded bg-amber-500 text-slate-950 text-[10px] font-extrabold">Equip</button>` : ""}
-              ${it.cat === "Food" ? `<button onclick="eatFoodById('${id}')" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-extrabold">Eat</button>` : ""}
-              <button onclick="sellItemInGeneralMarket('${id}', 1)" class="px-2 py-1 rounded bg-slate-800 text-slate-200 text-[10px] font-bold">Sell (${getEconomySellPrice(id)}g)</button>
-            </div>
-          </div>`;
-        }).join("") : `<div class="text-xs text-slate-400">Your bag is empty.</div>`}
-      </div>
-    </div>
-  `;
+function toggleChatOpen() { state.chatOpen = !state.chatOpen; save(); render(); }
+function toggleChatMenu() { state.chatMenuOpen = !state.chatMenuOpen; render(); }
+function setChatMode(mode, pmName = "") {
+  state.chatMode = mode;
+  if (mode === "pm" && pmName) state.chatPmName = pmName;
+  state.chatMenuOpen = false; state.chatOpen = true; save(); render();
 }
 
-function toggleEquipGear(uid) {
-  const g = state.gearBag.find(x => x.uid === uid);
-  if (!g || !ITEMS[g.baseId]) return;
-  const it = ITEMS[g.baseId];
-  if (!canUseItem(it)) { banner(`Requires ${getItemRequirementText(it)}.`); return; }
-  state.equipped[it.cat] = state.equipped[it.cat] === uid ? null : uid;
-  save(); render();
-}
-
-function eatFoodById(id) {
-  const it = ITEMS[id];
-  if (!it || !it.heal || (state.bank[id] || 0) <= 0) return;
-  const maxHp = stats().maxHp;
-  if (playerHp >= maxHp) { banner("Already at full HP."); return; }
-  state.bank[id] -= 1;
-  playerHp = Math.min(maxHp, playerHp + it.heal);
-  banner(`🍖 Ate ${it.name} (+${it.heal} HP).`);
-  save(); render();
-}
-
-function renderSkillsTab() {
-  const gatherHere = GATHER_ACTIONS.filter(a => isTierAllowedOnMap(a.tier, state.worldId));
-  const recipesHere = CRAFT_RECIPES.filter(r => r.styleKey === state.skillSubTab);
-
-  return `
-    <div class="h-full overflow-y-auto p-3 space-y-3">
-      <div class="mmo-card rounded-2xl p-3 space-y-2">
-        <div class="text-xs font-extrabold text-emerald-300">⛏️ Gathering Nodes (This Map)</div>
-        ${gatherHere.map(a => {
-          const lv = getPlayerLevelForSkill(a.skill);
-          const locked = lv < a.reqLv;
-          const active = state.task?.type === "gather" && state.task.actionId === a.id;
-          return `<div class="flex items-center justify-between p-2 rounded-xl bg-slate-900/80 border border-slate-700/60">
-            <div>
-              <div class="text-xs font-bold ${locked ? "text-slate-500" : "text-white"}">${a.name}</div>
-              <div class="text-[10px] text-slate-400">${getSkillLabel(a.skill)} Lv.${lv}/${MAX_SKILL_LV} • Yield ${getGatherYieldQty(a)}x • +${a.xp} XP</div>
-            </div>
-            <button onclick="${active ? "stopGatherTask()" : `startGatherTask('${a.id}')`}" class="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold ${locked ? "bg-slate-800 text-slate-500" : active ? "bg-rose-600 text-white" : "bg-emerald-600 text-white"}">
-              ${locked ? `Lv.${a.reqLv}` : active ? "Stop" : "Gather"}
-            </button>
-          </div>`;
-        }).join("")}
-      </div>
-
-      <div class="mmo-card rounded-2xl p-3 space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-extrabold text-amber-300">⚒️ Crafting & Alchemy</span>
-          <div class="flex gap-1">
-            ${["melee", "range", "mage"].map(k => `<button onclick="state.skillSubTab='${k}';render();" class="px-2 py-0.5 rounded text-[10px] font-extrabold ${state.skillSubTab === k ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-300"}">${STYLES[k].name}</button>`).join("")}
-          </div>
-        </div>
-        ${recipesHere.map(r => {
-          const have = state.bank[r.inId] || 0;
-          const ok = getPlayerLevelForSkill(r.skill) >= r.reqLv && have >= r.inQty;
-          return `<div class="flex items-center justify-between p-2 rounded-xl bg-slate-900/80 border border-slate-700/60">
-            <div>
-              <div class="text-xs font-bold text-amber-100">${ITEMS[r.outId]?.icon || "⚒️"} ${r.name}</div>
-              <div class="text-[10px] text-slate-400">Uses ${r.inQty}x ${ITEMS[r.inId]?.name} (have ${have}) • Req ${getSkillLabel(r.skill)} Lv.${r.reqLv}</div>
-            </div>
-            <button onclick="craftRecipe('${r.id}')" class="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold ${ok ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-500"}">Craft</button>
-          </div>`;
-        }).join("")}
-      </div>
-    </div>
-  `;
-}
-
-function renderMenuTab() {
-  const sec = state.menuSection || "quests";
-  return `
-    <div class="h-full overflow-y-auto p-3 space-y-3">
-      <div class="grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
-        ${[["quests", "📜 Quests"], ["market", "⚖️ Shop"], ["drops", "🎁 Drops"]].map(([k, lbl]) =>
-          `<button onclick="state.menuSection='${k}';render();" class="py-2 rounded-xl ${sec === k ? "bg-amber-500 text-slate-950" : "mmo-card text-slate-200"}">${lbl}</button>`
-        ).join("")}
-      </div>
-
-      ${sec === "quests" ? `<div class="mmo-card rounded-2xl p-3 space-y-2">
-        ${QUESTS.map(q => {
-          const done = state.questsDone.includes(q.id);
-          const ready = q.ok(state);
-          return `<div class="p-2.5 rounded-xl bg-slate-900/85 border border-slate-700/60 flex items-center justify-between">
-            <div><div class="text-xs font-extrabold text-amber-200">${q.title}</div><div class="text-[10px] text-slate-400">${q.desc} • ${q.rew}</div></div>
-            <button onclick="claimQuest('${q.id}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold ${done ? "bg-slate-800 text-emerald-400" : ready ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-500"}">${done ? "Done" : ready ? "Claim" : "In Progress"}</button>
-          </div>`;
-        }).join("")}
-      </div>` : ""}
-
-      ${sec === "market" ? `<div class="mmo-card rounded-2xl p-3 space-y-2">
-        ${MARKET_LISTINGS.map(m => {
-          const it = ITEMS[m.itemId];
-          return `<div class="flex items-center justify-between p-2 rounded-xl bg-slate-900/85 border border-slate-700/60">
-            <div><div class="text-xs font-bold text-amber-100">${it?.icon || "🛒"} ${it?.name} x${m.qty}</div><div class="text-[10px] text-slate-400">${m.note}</div></div>
-            <button onclick="buyMarketListing('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-extrabold">${m.price}g</button>
-          </div>`;
-        }).join("")}
-      </div>` : ""}
-
-      ${sec === "drops" ? `<div class="mmo-card rounded-2xl p-3 space-y-1.5">
-        ${(state.dropLog || []).length ? state.dropLog.slice(0, 20).map(d => `<div class="text-xs py-1 border-b border-slate-800 flex justify-between">
-          <span>${d.icon} <b>${d.itemName}</b> x${d.qty} <span class="text-[10px] text-slate-400">(${d.mobName})</span></span>
-          <span class="text-[10px] text-slate-500">${d.timeStr}</span>
-        </div>`).join("") : `<div class="text-xs text-slate-400">No recent mob drops logged yet.</div>`}
-      </div>` : ""}
-    </div>
-  `;
-}
-
-function claimQuest(id) {
-  const q = QUESTS.find(x => x.id === id);
-  if (!q || state.questsDone.includes(id) || !q.ok(state)) return;
-  state.questsDone.push(id);
-  q.claim(state);
-  banner(`🎉 Quest claimed: ${q.rew}`);
-  save(); render();
-}
-
-function buyMarketListing(id) {
-  const m = MARKET_LISTINGS.find(x => x.id === id);
-  if (!m) return;
-  if (state.gold < m.price) { banner(`Need ${m.price}g.`); return; }
-  state.gold -= m.price;
-  addLoot(m.itemId, m.qty);
-  banner(`🛒 Bought ${m.qty}x ${ITEMS[m.itemId]?.name || m.itemId}!`);
-  save(); render();
-}
-
-function setTab(next) {
-  tab = next; targetMenu = null; centerTabOpen = false;
-  ["combat", "gear", "bag", "skills", "menu"].forEach(k => {
-    const el = document.getElementById("nav-" + k);
-    if (el) el.className = `flex flex-col items-center justify-center ${k === next ? "text-amber-800" : "text-slate-700/80"}`;
-  });
-  render();
-}
-
-function render() {
-  const main = document.getElementById("main-view");
-  if (!main) return;
-  if (tab === "combat") main.innerHTML = renderCombatTab();
-  else if (tab === "gear") main.innerHTML = renderGearTab();
-  else if (tab === "bag") main.innerHTML = renderBagTab();
-  else if (tab === "skills") main.innerHTML = renderSkillsTab();
-  else main.innerHTML = renderMenuTab();
-  if (tab === "combat") drawArena();
-}
-
-function triggerXpToast(skillKey, amount) {
-  const el = document.getElementById("xp-popup");
-  if (!el || !state.showXp || !amount) return;
-  el.innerHTML = `<div class="mmo-card rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold text-amber-300 border-amber-400/50">+${amount} ${getSkillLabel(skillKey)} XP</div>`;
-  el.classList.remove("hidden");
-  clearTimeout(xpPopupTimer);
-  xpPopupTimer = setTimeout(() => el.classList.add("hidden"), 1500);
+function sendChat(e) {
+  e.preventDefault();
+  const inp = document.getElementById("chat-inp");
+  const txt = inp?.value.trim();
+  if (!txt) return;
+  const lv = getCombatLevelForSkills(state.skills || {}, getEffectiveCombatStyle());
+  if (state.chatMode === "pm") {
+    const target = (state.chatPmName || "").trim() || "Player";
+    state.chat.push({ ch: "PM", who: `${state.name} → ${target} · Lv ${lv}`, msg: txt });
+  } else {
+    state.chat.push({ ch: state.chatMode === "world" ? "World" : "Near", who: `${state.name} · Lv ${lv}`, msg: txt });
+  }
+  if (state.chat.length > 30) state.chat.shift();
+  inp.value = ""; save(); render();
 }
 
 function dismissXpPopup() {
   const el = document.getElementById("xp-popup");
   if (el) el.classList.add("hidden");
+  clearTimeout(xpPopupTimer);
 }
 
-function updateCombatHud() {}
+function triggerXpToast(skillKey, xpAmount) {
+  if (!state.showXp) return;
+  const el = document.getElementById("xp-popup");
+  if (!el) return;
+  const lv = getPlayerLevelForSkill(skillKey);
+  const curXp = skillKey === "melee" ? getCombatSkillXp("melee") : (state.skills[skillKey] || 0);
+  const cap = ["melee", "range", "mage", "def", "hp"].includes(skillKey) ? MAX_COMBAT_LV : MAX_SKILL_LV;
+  const curBase = XP_CURVE[lv] || 0, nextReq = XP_CURVE[Math.min(cap, lv + 1)] || curBase + 100;
+  const pct = lv >= cap ? 100 : Math.max(4, Math.min(100, Math.round(((curXp - curBase) / Math.max(1, nextReq - curBase)) * 100)));
+  el.innerHTML = `
+    <div class="rounded-xl bg-slate-950/90 border border-amber-400/70 px-2.5 py-1.5 text-[10px] text-white shadow-xl">
+      <div class="flex justify-between font-extrabold text-amber-300"><span>+${xpAmount} ${getSkillLabel(skillKey)}</span><span>Lv.${lv}</span></div>
+      <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1"><div class="h-full bg-amber-400" style="width:${pct}%"></div></div>
+    </div>
+  `;
+  el.classList.remove("hidden");
+  clearTimeout(xpPopupTimer);
+  xpPopupTimer = setTimeout(() => el.classList.add("hidden"), 2200);
+}
 
-function stepTick() {
-  const now = Date.now();
-  const elapsedMs = Math.max(16, Math.min(5000, now - lastTickAt));
-  lastTickAt = now;
+function updateCombatHud(force = false) {
+  const st = stats(), activeStyle = getEffectiveCombatStyle(), req = checkStyleRequirement(activeStyle);
+  const isComb = state.task?.type === "combat", isGath = state.task?.type === "gather";
+  const inRangeCount = mobsInCircle().length;
+  const key = [state.worldId, state.campId, px.toFixed(0), py.toFixed(0), isComb ? 1 : 0, isGath ? 1 : 0, playerHp.toFixed(0), st.maxHp, camZoom, state.afkMode ? 1 : 0, state.afkPotCharges, (state.idleRemainingMs || 0).toFixed(0), activeStyle, req.ok ? 1 : 0, inRangeCount, gpsTarget ? gpsTarget.label : ""].join("|");
+  if (!force && key === lastHudKey) return;
+  lastHudKey = key;
 
-  advanceLiveChatClock(elapsedMs);
-  advanceLandmarks(elapsedMs);
-  advanceMobs(elapsedMs);
-  advanceBots(elapsedMs);
-  updateMovement();
+  const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
+  const camp = MAP_NODES.find(c => c.id === state.campId && !c.isTown) || MAP_NODES[1];
+  const hpPct = Math.max(0, Math.min(100, Math.round((playerHp / Math.max(1, st.maxHp)) * 100)));
+  const poolPct = Math.max(0, Math.min(100, Math.round(((state.idleRemainingMs || 0) / IDLE_CAP_MS) * 100)));
 
-  if (playerAttackAnim > 0) playerAttackAnim = Math.max(0, playerAttackAnim - elapsedMs);
-  pulseTimer += elapsedMs;
-
-  if (isIdleTimerActive()) {
-    state.idleRemainingMs = Math.max(0, (state.idleRemainingMs || 0) - elapsedMs);
-    if (state.idleRemainingMs <= 0) {
-      stopAfkSession("⏱️ 10-hour AFK cap reached for this 24h cycle.");
-      return;
-    }
-  } else {
-    rechargeIdlePool(elapsedMs);
+  const topHud = document.getElementById("hud-top");
+  if (topHud) {
+    topHud.innerHTML = `
+      <div class="flex items-center justify-between gap-1.5">
+        <button onclick="openCenterTab('map')" class="px-2 py-1 rounded-lg bg-slate-900/90 border border-cyan-400/50 text-[10px] font-extrabold text-cyan-200 truncate max-w-[165px]">
+          🗺️ ${world.name.split(" (")[0]}
+        </button>
+        <div class="flex items-center gap-1">
+          <button onclick="cycleZoom()" class="px-2 py-1 rounded-lg bg-slate-900/90 border border-amber-400/40 text-[10px] font-extrabold text-amber-200">🔍 ${Math.round(camZoom * 100)}%</button>
+          <button onclick="snapCameraToPlayer()" class="px-2 py-1 rounded-lg bg-slate-900/90 border border-sky-400/50 text-[10px] font-extrabold text-sky-200">🎯</button>
+        </div>
+      </div>
+      <div class="mt-1 flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-slate-950/85 border border-amber-500/30 text-[10px]">
+        <span class="font-extrabold text-amber-300 truncate">${camp.name}</span>
+        <span class="font-bold text-slate-300 shrink-0">CP ${st.activeCp} • ${state.gold.toLocaleString()}g</span>
+      </div>
+      <div class="mt-1 grid grid-cols-2 gap-1.5 px-2 py-1 rounded-lg bg-slate-950/85 border border-slate-700/80 text-[10px]">
+        <div>
+          <div class="flex justify-between font-bold text-emerald-300"><span>HP</span><span>${Math.ceil(playerHp)}/${st.maxHp}</span></div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-0.5"><div class="h-full bg-emerald-400" style="width:${hpPct}%"></div></div>
+        </div>
+        <div>
+          <div class="flex justify-between font-bold text-amber-300"><span>AFK Pool</span><span>${formatDuration(state.idleRemainingMs || 0).slice(0, 7)}</span></div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-0.5"><div class="h-full bg-amber-400" style="width:${poolPct}%"></div></div>
+        </div>
+      </div>
+      ${gpsTarget ? `<div class="mt-1 flex items-center justify-between px-2 py-1 rounded-lg bg-cyan-950/90 border border-cyan-400/60 text-[10px] text-cyan-100 font-bold"><span class="truncate">🧭 Route: ${gpsTarget.label}</span><button onclick="clearGpsDestination()" class="ml-2 px-1.5 py-0.5 rounded bg-cyan-800 text-white text-[9px]">Clear</button></div>` : ""}
+    `;
   }
 
-  const st = stats();
-  playerHp = Math.min(st.maxHp, playerHp + (elapsedMs / 1000) * 1.4);
+  const bottomDock = document.getElementById("hud-bottom-dock");
+  if (bottomDock) {
+    const potSpec = SKILL_POTION_TIERS[state.afkPotId] || SKILL_POTION_TIERS.pot_t1;
+    const gathAct = isGath ? GATHER_ACTIONS.find(a => a.id === state.task.actionId) : null;
+    const gathPct = gathAct ? Math.min(100, Math.round((gatherProgressMs / Math.max(1, gathAct.ms)) * 100)) : 0;
+    bottomDock.innerHTML = `
+      ${isGath && gathAct ? `<div class="mb-1.5 px-2.5 py-1 rounded-xl bg-slate-950/90 border border-amber-400/50 text-[10px]"><div class="flex justify-between font-extrabold text-amber-200"><span>${gathAct.name}</span><span>${gathPct}%</span></div><div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-0.5"><div class="h-full bg-amber-400" style="width:${gathPct}%"></div></div></div>` : ""}
+      <div class="flex items-center justify-between gap-2">
+        <button onclick="toggleAfkMode()" class="px-2.5 py-2 rounded-xl text-[10px] font-extrabold border ${state.afkMode ? "bg-amber-500 text-slate-950 border-amber-200" : "bg-slate-900/90 text-amber-200 border-amber-500/40"}">
+          ${state.afkMode ? `🧪 AFK ON (${state.afkPotCharges}t)` : `🧪 AFK (${getTotalSkillPotsInBag()} pots)`}
+        </button>
+        <div class="text-[10px] font-bold text-slate-200 bg-slate-950/85 border border-slate-700/80 px-2 py-1.5 rounded-xl truncate">
+          ${isComb ? (inRangeCount > 0 ? `🎯 Target in ring (${potSpec.passiveDamage} pot dmg)` : "🚶 Moving to target...") : isGath ? `⛏️ Gathering (${getGatherYieldQty(gathAct)}x)` : `${STYLES[activeStyle].icon} ${STYLES[activeStyle].name} Ready`}
+        </div>
+        <button onclick="toggleAttack()" class="${isComb ? "stop-btn" : "atk-btn"} px-4 py-2 rounded-xl text-xs font-extrabold text-white shrink-0">
+          ${isComb ? "⏹ Stop" : "⚔️ Attack"}
+        </button>
+      </div>
+    `;
+  }
+}
 
-  if (state.task?.type === "gather") {
-    const act = GATHER_ACTIONS.find(a => a.id === state.task.actionId);
-    if (!act || !isTierAllowedOnMap(act.tier, state.worldId) || !getBestTool(act.toolType)) {
-      state.task = null; tickMs = 0; render(); return;
-    }
-    tickMs += elapsedMs;
-    if (tickMs >= act.ms) {
-      tickMs -= act.ms;
-      const isAfk = !!state.afkMode;
-      if (!ensureAfkTickCharge(isAfk)) {
-        stopAfkSession("🧪 Out of Skill Pots! Gathering stopped.");
-        return;
-      }
-      if (isAfk) state.afkPotCharges = Math.max(0, (state.afkPotCharges || 0) - 1);
-      const qty = getGatherYieldQty(act);
-      const xpGain = Math.max(1, Math.round(act.xp * getSkillingEventBonus(act.skill).xpMult));
-      state.bank[act.outId] = (state.bank[act.outId] || 0) + qty;
-      state.skills[act.skill] = (state.skills[act.skill] || 0) + xpGain;
-      triggerXpToast(act.skill, xpGain);
-      const lm = MAP_LANDMARKS.find(l => l.actionId === act.id && (!l.mapId || l.mapId === state.worldId));
-      if (lm) landmarkDepletedMs[lm.id] = 6500;
-      save();
-    }
-  } else if (state.task?.type === "combat") {
-    if (isInTown()) { state.task = null; tickMs = 0; render(); return; }
-    const activeStyle = getEffectiveCombatStyle();
-    const req = checkStyleRequirement(activeStyle);
-    if (!req.ok) { state.task = null; tickMs = 0; banner(req.reason); render(); return; }
+function setTab(t) { tab = t; centerTabOpen = false; targetMenu = null; mobInspectModal = null; portalChooseModal = null; gearSlotPopup = null; render(); }
 
-    const interval = activeStyle === "mage" ? MAGE_ATTACK_INTERVAL_MS : DEFAULT_ATTACK_INTERVAL_MS;
-    tickMs += elapsedMs;
-    if (tickMs >= interval) {
-      tickMs -= interval;
-      const isAfk = !!state.afkMode;
-      if (!ensureAfkTickCharge(isAfk)) {
-        stopAfkSession("🧪 Out of Skill Pots! AFK combat stopped.");
-        return;
-      }
-      if (isAfk) state.afkPotCharges = Math.max(0, (state.afkPotCharges || 0) - 1);
+function render() {
+  enforceEquippedLevelRequirements();
+  ["combat", "gear", "bag", "skills", "menu"].forEach(k => {
+    const el = document.getElementById("nav-" + k);
+    if (el) el.className = k === tab ? "flex flex-col items-center justify-center text-amber-800 bg-amber-200/50" : "flex flex-col items-center justify-center text-slate-700/80";
+  });
+  const main = document.getElementById("main-view");
+  if (!main) return;
+  if (tab === "combat") renderCombat(main);
+  else if (tab === "gear") renderGear(main);
+  else if (tab === "bag") renderBag(main);
+  else if (tab === "skills") renderSkills(main);
+  else renderMenu(main);
 
-      let targets = mobsInCircle();
-      if (!targets.length) {
-        const nearest = mobs
-          .filter(m => isMobTargetable(m))
-          .sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))[0];
-        if (nearest) {
-          walkGoal = { x: nearest.x, y: nearest.y };
-        }
-      } else {
-        const mob = targets[0];
-        const mobIdx = mobs.indexOf(mob);
-        if (mobIdx >= 0) activeMobIdx = mobIdx;
-        if (activeStyle === "range" && req.ammoId) state.bank[req.ammoId] = Math.max(0, (state.bank[req.ammoId] || 0) - 1);
-        if (activeStyle === "mage" && req.runeId) state.bank[req.runeId] = Math.max(0, (state.bank[req.runeId] || 0) - 1);
+  if (!state.starterDone) {
+    const sm = document.getElementById("starter-modal");
+    if (sm) sm.classList.remove("hidden");
+  }
+}
 
-        playerAttackAnim = 180;
-        const critHit = Math.random() * 100 < st.crit;
-        const potBonus = isAfk && SKILL_POTION_TIERS[state.afkPotId] ? SKILL_POTION_TIERS[state.afkPotId].passiveDamage : 0;
-        const dmg = Math.max(1, Math.round((st.autoMax * (0.75 + Math.random() * 0.35) + potBonus) * (critHit ? 1.5 : 1)));
-        const camp = MAP_NODES.find(n => n.id === mob.campId) || MAP_NODES[1];
-        const killed = recordMobHit(mob, camp, { id: "player", name: state.name }, true, getCombatSkillLevel(activeStyle), dmg, activeStyle, req.runeId || null);
+function renderChatStrip() {
+  const msgs = (state.chat || []).slice(-3);
+  const modeBadge = state.chatMode === "world" ? "🌍 World" : state.chatMode === "pm" ? `✉️ ${state.chatPmName || "PM"}` : "📍 Near";
+  return `
+    <div class="pointer-events-auto rounded-xl bg-slate-950/88 border border-amber-500/35 px-2 py-1 text-[10px] shadow-lg">
+      <div class="flex items-center justify-between gap-1">
+        <div class="flex items-center gap-1">
+          <button onclick="toggleChatOpen()" class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-200 font-extrabold">${state.chatOpen ? "▾ Chat" : "▸ Chat"}</button>
+          <button onclick="setChatMode('near')" class="px-1.5 py-0.5 rounded font-bold ${state.chatMode === 'near' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'}">Near</button>
+          <button onclick="setChatMode('world')" class="px-1.5 py-0.5 rounded font-bold ${state.chatMode === 'world' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'}">World</button>
+          <button onclick="setChatMode('pm', state.chatPmName || 'Oakley')" class="px-1.5 py-0.5 rounded font-bold ${state.chatMode === 'pm' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'}">PM</button>
+        </div>
+        <span class="text-[9px] text-amber-300/90 font-bold">${modeBadge}</span>
+      </div>
+      ${state.chatOpen ? `
+        <div class="mt-1 max-h-14 overflow-y-auto space-y-0.5 text-[10px] leading-tight">
+          ${msgs.map(m => `<div class="truncate"><span class="font-extrabold text-amber-300">[${m.ch}] ${m.who}:</span> <span class="text-slate-200">${m.msg}</span></div>`).join("")}
+        </div>
+        <form onsubmit="sendChat(event)" class="mt-1 flex gap-1">
+          <input id="chat-inp" type="text" placeholder="Message ${state.chatMode === 'pm' ? (state.chatPmName || 'player') : state.chatMode}..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 text-[10px] text-white outline-none focus:border-amber-400" />
+          <button type="submit" class="px-2 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-[10px]">Send</button>
+        </form>
+      ` : ""}
+    </div>
+  `;
+}
 
-        if (killed) {
-          state.totalKills += 1;
-          const gMin = camp.gold?.[0] ?? 8, gMax = camp.gold?.[1] ?? 18;
-          const goldEarned = gMin + Math.floor(Math.random() * Math.max(1, gMax - gMin + 1));
-          state.gold += goldEarned;
-          grantCombatExp(activeStyle, camp.xp || 40, 1);
-        } else {
-          const mobHit = Math.max(1, Math.round(((camp.maxHit || 4) - st.def * 0.2) * (0.6 + Math.random() * 0.6)));
-          playerHp = Math.max(1, playerHp - mobHit);
-          dmgFloats.push({ x: px, y: py - 38, txt: `-${mobHit}`, color: "#fca5a5", life: 20 });
-        }
-      }
-      save();
-    }
+function renderCenterTabOverlay() {
+  if (!centerTabOpen) return "";
+  const world = WORLDS.find(w => w.id === state.worldId) || WORLDS[0];
+  const mapCamps = MOB_CAMPS.filter(c => c.mapId === state.worldId);
+  const mapLandmarks = MAP_LANDMARKS.filter(l => (!l.mapId || l.mapId === state.worldId) && isTierAllowedOnMap(l.tier || 1, state.worldId));
+  const rocksAndTrees = mapLandmarks.filter(l => l.kind === "rock" || l.kind === "tree").slice(0, 6);
+
+  return `
+    <div class="fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-3">
+      <div class="mmo-card rounded-2xl w-full max-w-sm p-3 space-y-2.5 text-xs border-cyan-400/50 max-h-[82dvh] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <span class="font-extrabold text-sm text-cyan-300">🧭 World Map & GPS</span>
+          <button onclick="closeCenterTab()" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold text-xs">✕</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1">
+          ${WORLDS.map(w => `
+            <button onclick="warpToWorld('${w.id}')" class="p-1.5 rounded-xl border text-[10px] font-extrabold ${state.worldId === w.id ? 'bg-cyan-950 border-cyan-400 text-cyan-200' : 'bg-slate-900/80 border-slate-700 text-slate-300'}">
+              ${w.name.split(" (")[0]}
+            </button>
+          `).join("")}
+        </div>
+
+        <div class="rounded-xl overflow-hidden border border-cyan-500/40 bg-slate-950">
+          <canvas id="center-map-canvas" width="336" height="210" class="w-full h-auto block cursor-pointer"></canvas>
+        </div>
+        <div class="text-[10px] text-slate-400">Tap anywhere on the map to set a GPS route & auto-walk.</div>
+
+        <div class="space-y-1">
+          <div class="text-[10px] font-extrabold text-amber-300">Quick GPS Destinations (${world.name.split(" (")[0]})</div>
+          <button onclick="setGpsDestination('${world.townSpawn.label}', ${world.townSpawn.x}, ${world.townSpawn.y}, true)" class="w-full p-2 rounded-xl bg-slate-900/90 border border-slate-700 flex justify-between items-center text-[11px]">
+            <span>🏛️ ${world.townSpawn.label} (Town / Bank / Market)</span>
+            <span class="text-cyan-300 font-bold">Go</span>
+          </button>
+          ${mapCamps.map(c => {
+            const pt = tileToWorld(c.tx, c.ty);
+            return `<button onclick="setGpsDestination('${c.name}', ${pt.x}, ${pt.y}, true)" class="w-full p-2 rounded-xl bg-slate-900/90 border border-slate-700 flex justify-between items-center text-[11px]">
+              <span class="truncate">⚔️ ${c.name}</span>
+              <span class="text-amber-300 font-bold shrink-0">Lv.${c.mobLv}</span>
+            </button>`;
+          }).join("")}
+          ${rocksAndTrees.map(lm => `
+            <button onclick="setGpsDestination('${lm.label}', ${lm.x}, ${lm.y + 42}, true)" class="w-full p-2 rounded-xl bg-slate-900/90 border border-slate-700 flex justify-between items-center text-[11px]">
+              <span class="truncate">${lm.kind === "rock" ? "🪨" : "🪵"} T${lm.tier} ${lm.label}</span>
+              <span class="text-emerald-300 font-bold shrink-0">Node</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderOverlays() {
+  let html = renderCenterTabOverlay();
+
+  if (targetMenu) {
+    html += `
+      <div class="fixed z-40 w-44 mmo-card rounded-xl p-2 space-y-1 text-[11px] border-amber-400/60" style="left:${targetMenu.x}px;top:${targetMenu.y}px;">
+        <div class="flex justify-between items-center border-b border-slate-700 pb-1">
+          <span class="font-extrabold text-amber-300 truncate">${targetMenu.name}</span>
+          <button onclick="closeTargetMenu()" class="text-slate-400 font-bold px-1">✕</button>
+        </div>
+        <div class="text-[10px] text-slate-400">${targetMenu.roleLabel}</div>
+        <button onclick="inviteToParty('${targetMenu.name}')" class="w-full text-left px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 font-bold text-emerald-300">🎉 Invite Party</button>
+        <button onclick="addFriend('${targetMenu.name}')" class="w-full text-left px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 font-bold text-amber-200">⭐ Add Friend</button>
+        <button onclick="startWhisper('${targetMenu.name}')" class="w-full text-left px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 font-bold text-sky-300">✉️ Whisper</button>
+      </div>
+    `;
   }
 
-  if (tab === "combat") drawArena();
+  if (mobInspectModal) {
+    html += `
+      <div class="fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
+        <div class="mmo-card rounded-2xl w-full max-w-xs p-3.5 space-y-2.5 text-xs border-rose-400/60">
+          <div class="flex justify-between items-center">
+            <span class="font-extrabold text-sm text-rose-300">${mobInspectModal.name}</span>
+            <button onclick="closeMobInspect()" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold">✕</button>
+          </div>
+          <div class="text-[11px] text-slate-300 space-y-0.5">
+            <div><b>Camp:</b> ${mobInspectModal.campName}</div>
+            <div><b>HP:</b> ${mobInspectModal.hp}/${mobInspectModal.maxHp} • <b>Max Hit:</b> ${mobInspectModal.maxHit}</div>
+            <div><b>XP:</b> +${mobInspectModal.xp} • <b>Gold:</b> ${mobInspectModal.goldMin}–${mobInspectModal.goldMax}g</div>
+          </div>
+          <button onclick="attackInspectedMob()" class="w-full py-2 rounded-xl atk-btn font-extrabold text-white">⚔️ Engage Target</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (portalChooseModal) {
+    html += `
+      <div class="fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
+        <div class="mmo-card rounded-2xl w-full max-w-xs p-3.5 space-y-2 text-xs border-cyan-400/60">
+          <div class="flex justify-between items-center">
+            <span class="font-extrabold text-sm text-cyan-300">🔷 ${portalChooseModal.name}</span>
+            <button onclick="portalChooseModal = null; render();" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold">✕</button>
+          </div>
+          ${[portalChooseModal.worldOne, portalChooseModal.worldA, portalChooseModal.worldB].filter(Boolean).map(wId => {
+            const wObj = WORLDS.find(x => x.id === wId);
+            if (!wObj) return "";
+            return `<button onclick="warpToWorld('${wObj.id}')" class="w-full p-2 rounded-xl bg-slate-900 border border-cyan-500/50 text-left font-bold text-cyan-200">${wObj.name}</button>`;
+          }).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  if (gearSlotPopup) {
+    const g = gearSlotPopup.uid ? state.gearBag.find(x => x.uid === gearSlotPopup.uid) : null;
+    const it = gearSlotPopup.slot === "Tool" ? getEquippedToolItem() : (g ? ITEMS[g.baseId] : null);
+    html += `
+      <div class="fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
+        <div class="mmo-card rounded-2xl w-full max-w-xs p-3.5 space-y-2.5 text-xs border-amber-400/60">
+          <div class="flex justify-between items-center">
+            <span class="font-extrabold text-sm text-amber-300">${gearSlotPopup.slot} Slot</span>
+            <button onclick="closeGearSlotPopup()" class="w-7 h-7 rounded-lg bg-rose-600 text-white font-extrabold">✕</button>
+          </div>
+          ${it ? `
+            <div class="flex items-center gap-2.5 p-2 rounded-xl bg-slate-900/90 border border-slate-700">
+              <div>${render25DGearSvg(g ? g.baseId : state.equipped.Tool, 44)}</div>
+              <div>
+                <div class="font-extrabold text-white">${it.name}${g?.plus ? ` +${g.plus}` : ""}</div>
+                <div class="text-[10px] text-amber-300">${g ? formatGearStatsSummary(g, it) : `${it.yieldMult || 1}x Yield`}</div>
+              </div>
+            </div>
+            ${g ? (() => {
+              const req = getUpgradeRequirement(g, it);
+              return `<button onclick="upgradeGearByUid('${g.uid}')" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold">⚒️ Upgrade (${req.matNeeded}x ${ITEMS[req.matId]?.name || req.matId} + ${req.goldNeeded}g)</button>`;
+            })() : ""}
+            <button onclick="takeOffEquippedSlot('${gearSlotPopup.slot}')" class="w-full py-2 rounded-xl bg-slate-800 text-rose-300 font-bold">Unequip</button>
+          ` : `<div class="text-slate-400">Slot is empty.</div>`}
+        </div>
+      </div>
+    `;
+  }
+
+  return html;
+}
+
+function renderCombat(main) {
+  main.innerHTML = `
+    <div class="relative w-full h-full overflow-hidden">
+      <canvas id="arena-canvas" class="w-full h-full block"></canvas>
+      <div id="hud-top" class="pointer-events-none fixed top-2 inset-x-2.5 z-20 [&_*]:pointer-events-auto"></div>
+      <div class="pointer-events-none fixed bottom-20 inset-x-2.5 z-20 space-y-1.5 [&_*]:pointer-events-auto">
+        ${renderChatStrip()}
+        <div id="hud-bottom-dock"></div>
+      </div>
+      ${renderOverlays()}
+    </div>
+  `;
+  drawArena();
+  updateCombatHud(true);
+  if (centerTabOpen && centerTabView === "map") render25DWorldMapCanvas("center-map-canvas", { interactive: true });
+}
+
+function setCombatStyle(styleKey) {
+  if (!STYLES[styleKey]) return;
+  state.style = styleKey;
+  const wep = getEquippedWeapon();
+  if (!wep || wep.item.styleType !== styleKey) {
+    const matchGear = state.gearBag.find(g => ITEMS[g.baseId]?.cat === "Weapon" && ITEMS[g.baseId]?.styleType === styleKey && canUseItem(ITEMS[g.baseId]));
+    if (matchGear) state.equipped.Weapon = matchGear.uid;
+  }
+  banner(`Switched style to ${STYLES[styleKey].name}.`);
+  save(); render();
+}
+
+function equipGearByUid(uid) {
+  const g = state.gearBag.find(x => x.uid === uid);
+  if (!g || !ITEMS[g.baseId]) return;
+  const it = ITEMS[g.baseId];
+  if (!canUseItem(it)) { banner(`Requires ${getItemRequirementText(it)}.`); return; }
+  state.equipped[it.cat] = g.uid;
+  if (it.cat === "Weapon" && STYLES[it.styleType]) state.style = it.styleType;
+  banner(`Equipped ${it.name}${g.plus ? ` +${g.plus}` : ""}.`);
+  save(); render();
+}
+
+function renderGear(main) {
+  const st = stats(), activeStyle = getEffectiveCombatStyle();
+  const slotBox = (slot, label) => {
+    if (slot === "Tool") {
+      const tId = state.equipped.Tool, tIt = tId && ITEMS[tId] ? ITEMS[tId] : null;
+      return `<button onclick="openGearSlotPopup('Tool')" class="${tIt ? "rs-slot-active" : "rs-slot-empty"} rounded-xl p-1.5 flex flex-col items-center justify-center min-h-[68px]"><div class="text-[9px] text-amber-200/80 font-bold">${label}</div>${tIt ? `<div>${render25DGearSvg(tId, 34)}</div><div class="text-[9px] font-extrabold text-white truncate max-w-full">${tIt.name}</div>` : `<div class="text-xs text-slate-500 mt-1">+</div>`}</button>`;
+    }
+    const uid = state.equipped[slot], g = uid && state.gearBag.find(x => x.uid === uid), it = g && ITEMS[g.baseId];
+    return `<button onclick="openGearSlotPopup('${slot}')" class="${it ? "rs-slot-active" : "rs-slot-empty"} rounded-xl p-1.5 flex flex-col items-center justify-center min-h-[68px]"><div class="text-[9px] text-amber-200/80 font-bold">${label}</div>${it ? `<div>${render25DGearSvg(g.baseId, 34)}</div><div class="text-[9px] font-extrabold text-white truncate max-w-full">${it.name}${g.plus ? ` +${g.plus}` : ""}</div>` : `<div class="text-xs text-slate-500 mt-1">+</div>`}</button>`;
+  };
+
+  const equippableGear = state.gearBag.filter(g => {
+    const it = ITEMS[g.baseId];
+    return it && GEAR_SLOTS.includes(it.cat) && it.cat !== "Tool" && state.equipped[it.cat] !== g.uid;
+  });
+
+  main.innerHTML = `
+    <div class="h-full overflow-y-auto p-3 space-y-3 pb-20">
+      <div class="mmo-card rounded-2xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-sm font-extrabold text-amber-300">${state.name} <span class="text-[10px] text-slate-400">[${state.guild}]</span></div>
+            <div class="text-[11px] text-slate-300">CP: <b class="text-amber-300">${st.activeCp}</b> • ATK ${st.autoMax} • DEF ${st.def}</div>
+          </div>
+          <button onclick="toggleExpShareMode()" class="px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold border ${state.shareExp ? "bg-cyan-950 border-cyan-400 text-cyan-200" : "bg-slate-900 border-amber-500/40 text-amber-200"}">
+            ${state.shareExp ? "🔀 Share XP" : "⚡ Full XP"}
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5">
+          ${["melee", "range", "mage"].map(k => {
+            const cp = k === "range" ? st.rangeCp : k === "mage" ? st.mageCp : st.meleeCp;
+            const lv = getCombatSkillLevel(k);
+            return `<button onclick="setCombatStyle('${k}')" class="p-2 rounded-xl border text-left ${activeStyle === k ? "bg-amber-950/90 border-amber-400 text-amber-200" : "bg-slate-900/70 border-slate-700 text-slate-300"}"><div class="text-xs font-extrabold">${STYLES[k].icon} ${STYLES[k].name}</div><div class="text-[10px] opacity-85">Lv.${lv} • ${cp} CP</div></button>`;
+          }).join("")}
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 pt-1">
+          ${slotBox("Helm", "Helm")}${slotBox("Body", "Body")}${slotBox("Legs", "Legs")}
+          ${slotBox("Weapon", "Weapon")}${slotBox("Tool", "Tool")}${slotBox("Offhand", "Offhand")}
+          ${slotBox("Necklace", "Neck")}${slotBox("Ring", "Ring")}${slotBox("Bracelet", "Brace")}
+        </div>
+      </div>
+
+      <div class="mmo-card rounded-2xl p-3 space-y-2">
+        <div class="text-xs font-extrabold text-amber-300">Available Gear in Bag (${equippableGear.length})</div>
+        ${equippableGear.length ? equippableGear.map(g => {
+          const it = ITEMS[g.baseId];
+          const ok = canUseItem(it);
+          return `<div class="p-2 rounded-xl bg-slate-900/80 border border-slate-700/80 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="shrink-0">${render25DGearSvg(g.baseId, 34)}</div>
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-white truncate">${it.name}${g.plus ? ` +${g.plus}` : ""} <span class="text-[10px] text-amber-300">(${g.rarity})</span></div>
+                <div class="text-[10px] text-slate-400 truncate">${formatGearStatsSummary(g, it)} • ${getItemRequirementText(it)}</div>
+              </div>
+            </div>
+            <button onclick="equipGearByUid('${g.uid}')" class="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold shrink-0 ${ok ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-500"}">Equip</button>
+          </div>`;
+        }).join("") : `<div class="text-[11px] text-slate-400">No extra gear pieces in bag. Craft or loot more!</div>`}
+      </div>
+      ${renderOverlays()}
+    </div>
+  `;
+}
+
+function eatFoodFromBag(itemId) {
+  const it = ITEMS[itemId];
+  if (!it || it.cat !== "Food" || (state.bank[itemId] || 0) <= 0) return;
+  const maxHp = stats().maxHp;
+  if (playerHp >= maxHp) { banner("Already at full HP!"); return; }
+  state.bank[itemId] -= 1;
+  playerHp = Math.min(maxHp, playerHp + (it.heal || 15));
+  banner(`🍖 Ate ${it.name} (+${it.heal || 15} HP).`);
+  save(); render();
+}
+
+function renderBag(main) {
+  const filters = ["All", "Tool", "Food", "Resource", "Potion", "Ammo", "Rune"];
+  const localBank = getLocalMapBank(state.worldId);
+  const localEntries = Object.entries(localBank).filter(([, q]) => q > 0);
+  const entries = Object.entries(state.bank).filter(([id, q]) => {
+    if (!q || q <= 0 || !ITEMS[id]) return false;
+    return bagFilter === "All" || ITEMS[id].cat === bagFilter;
+  });
+
+  main.innerHTML = `
+    <div class="h-full overflow-y-auto p-3 space-y-3 pb-20">
+      <div class="mmo-card rounded-2xl p-3 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-extrabold text-amber-300">🎒 Inventory Bag</div>
+          <div class="text-[11px] text-slate-300">Gold: <b class="text-amber-300">${state.gold.toLocaleString()}g</b> • Skill Pots: <b class="text-emerald-300">${getTotalSkillPotsInBag()}</b></div>
+        </div>
+        <button onclick="vaultOpen = !vaultOpen; render();" class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-amber-500/40 text-[10px] font-extrabold text-amber-200">
+          ${vaultOpen ? "Hide Map Bank" : `Map Bank (${localEntries.length})`}
+        </button>
+      </div>
+
+      ${vaultOpen ? `
+        <div class="mmo-card rounded-2xl p-3 space-y-1.5 border-cyan-500/40">
+          <div class="text-xs font-extrabold text-cyan-300">🏦 Local Map Bank</div>
+          ${localEntries.length ? localEntries.map(([id, q]) => `
+            <div class="flex items-center justify-between p-1.5 rounded-lg bg-slate-900/90 text-[11px]">
+              <span>${ITEMS[id]?.icon || "📦"} ${ITEMS[id]?.name || id} x${q}</span>
+              <button onclick="withdrawFromLocalBank('${id}', 1)" class="px-2 py-0.5 rounded bg-cyan-600 text-white font-bold text-[10px]">Take 1</button>
+            </div>
+          `).join("") : `<div class="text-[11px] text-slate-400">No items stored in this map's bank.</div>`}
+        </div>
+      ` : ""}
+
+      <div class="flex gap-1 overflow-x-auto pb-0.5">
+        ${filters.map(f => `<button onclick="bagFilter = '${f}'; render();" class="px-2.5 py-1 rounded-xl text-[10px] font-extrabold shrink-0 ${bagFilter === f ? "bg-amber-500 text-slate-950" : "bg-slate-900 text-slate-300 border border-slate-700"}">${f}</button>`).join("")}
+      </div>
+
+      <div class="space-y-1.5">
+        ${entries.length ? entries.map(([id, q]) => {
+          const it = ITEMS[id];
+          return `
+            <div class="mmo-card rounded-xl p-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="shrink-0">${it.cat === "Tool" ? render25DGearSvg(id, 34) : `<span class="text-xl">${it.icon || "📦"}</span>`}</div>
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold text-white truncate">${it.name} <span class="text-amber-300">x${q}</span></div>
+                  <div class="text-[10px] text-slate-400 truncate">${it.cat}${it.heal ? ` • +${it.heal} HP` : ""}${it.yieldMult ? ` • ${it.yieldMult}x Yield` : ""}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                ${it.cat === "Tool" ? `<button onclick="equipToolById('${id}')" class="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-[10px]">Equip</button>` : ""}
+                ${it.cat === "Food" ? `<button onclick="eatFoodFromBag('${id}')" class="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-[10px]">Eat</button>` : ""}
+                <button onclick="sellItemInGeneralMarket('${id}', 1)" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-600 text-amber-200 font-bold text-[10px]">Sell ${getEconomySellPrice(id)}g</button>
+              </div>
+            </div>
+          `;
+        }).join("") : `<div class="mmo-card rounded-xl p-4 text-center text-xs text-slate-400">No items in this filter.</div>`}
+      </div>
+      ${renderOverlays()}
+    </div>
+  `;
+}
+
+function renderSkills(main) {
+  const skList = [
+    ["mining", "⛏️ Mining"], ["smithing", "🔨 Smithing"],
+    ["woodcutting", "🪓 Woodcutting"], ["fletching", "🏹 Fletching"],
+    ["runecrafting", "✨ Runecrafting"], ["alchemy", "⚗️ Alchemy"]
+  ];
+  const gathAct = state.task?.type === "gather" ? GATHER_ACTIONS.find(a => a.id === state.task.actionId) : null;
+  const gathPct = gathAct ? Math.min(100, Math.round((gatherProgressMs / Math.max(1, gathAct.ms)) * 100)) : 0;
+
+  const filteredRecipes = CRAFT_RECIPES.filter(r => {
+    if (state.craftFilter === "Gear") return ITEMS[r.outId] && GEAR_SLOTS.includes(ITEMS[r.outId].cat) && ITEMS[r.outId].cat !== "Tool";
+    if (state.craftFilter === "Pots/Mats") return !ITEMS[r.outId] || !GEAR_SLOTS.includes(ITEMS[r.outId].cat) || ITEMS[r.outId].cat === "Tool";
+    return true;
+  });
+
+  main.innerHTML = `
+    <div class="h-full overflow-y-auto p-3 space-y-3 pb-20">
+      <div class="mmo-card rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="text-xs font-extrabold text-amber-300">⚗️ Skilling & Crafting (Max Lv.120)</div>
+          <div class="flex gap-1">
+            <button onclick="state.autoCraft = !state.autoCraft; save(); render();" class="px-2 py-1 rounded-lg text-[10px] font-extrabold border ${state.autoCraft ? "bg-emerald-600 border-emerald-300 text-white" : "bg-slate-900 border-slate-700 text-slate-300"}">
+              Auto-Craft: ${state.autoCraft ? "ON" : "OFF"}
+            </button>
+            <button onclick="state.autoEquipCrafted = !state.autoEquipCrafted; save(); render();" class="px-2 py-1 rounded-lg text-[10px] font-extrabold border ${state.autoEquipCrafted ? "bg-amber-500 border-amber-200 text-slate-950" : "bg-slate-900 border-slate-700 text-slate-300"}">
+              Auto-Equip: ${state.autoEquipCrafted ? "ON" : "OFF"}
+            </button>
+          </div>
+        </div>
+
+        ${gathAct ? `
+          <div class="p-2 rounded-xl bg-amber-950/60 border border-amber-400/50 space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-extrabold text-amber-200">
+              <span>${gathAct.name} (${getGatherYieldQty(gathAct)}x yield)</span>
+              <button onclick="stopGatherTask()" class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px]">Stop</button>
+            </div>
+            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden"><div class="h-full bg-amber-400" style="width:${gathPct}%"></div></div>
+          </div>
+        ` : ""}
+
+        <div class="grid grid-cols-2 gap-1.5">
+          ${skList.map(([k, lbl]) => {
+            const lv = getPlayerLevelForSkill(k);
+            return `<div class="p-2 rounded-xl bg-slate-900/80 border border-slate-700/80 flex justify-between items-center text-[11px]"><span class="font-bold text-slate-200">${lbl}</span><span class="font-extrabold text-amber-300">Lv.${lv}</span></div>`;
+          }).join("")}
+        </div>
+      </div>
+
+      <div class="mmo-card rounded-2xl p-3 space-y-2">
+        <div class="text-xs font-extrabold text-amber-300">Gathering Nodes (${state.worldId.toUpperCase()})</div>
+        <div class="space-y-1.5">
+          ${GATHER_ACTIONS.filter(a => a.mapId === state.worldId).map(a => {
+            const ok = getPlayerLevelForSkill(a.skill) >= a.reqLv;
+            const active = state.task?.type === "gather" && state.task.actionId === a.id;
+            return `<div class="p-2 rounded-xl bg-slate-900/80 border ${active ? "border-amber-400" : "border-slate-700/80"} flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-white truncate">${a.name}</div>
+                <div class="text-[10px] text-slate-400">+${a.xp} XP • ${getGatherYieldQty(a)}x ${ITEMS[a.outId]?.name || a.outId}</div>
+              </div>
+              <button onclick="${active ? "stopGatherTask()" : `startGatherTask('${a.id}')`}" class="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold shrink-0 ${active ? "bg-rose-600 text-white" : ok ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-500"}">${active ? "Stop" : "Gather"}</button>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+
+      <div class="mmo-card rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-extrabold text-amber-300">Crafting & Alchemy</div>
+          <div class="flex gap-1">
+            ${["All", "Gear", "Pots/Mats"].map(cf => `<button onclick="state.craftFilter = '${cf}'; save(); render();" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${state.craftFilter === cf ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-300"}">${cf}</button>`).join("")}
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          ${filteredRecipes.slice(0, 18).map(r => {
+            const have = state.bank[r.inId] || 0;
+            const canMake = getPlayerLevelForSkill(r.skill) >= r.reqLv && have >= r.inQty;
+            const outIt = ITEMS[r.outId];
+            const isGear = outIt && GEAR_SLOTS.includes(outIt.cat) && outIt.cat !== "Tool";
+            return `<div class="p-2 rounded-xl bg-slate-900/80 border border-slate-700/80 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-white truncate">${r.name} <span class="text-[10px] text-slate-400">(Lv.${r.reqLv} ${getSkillLabel(r.skill)})</span></div>
+                <div class="text-[10px] text-slate-400">Uses ${r.inQty}x ${ITEMS[r.inId]?.name || r.inId} (have ${have}) • +${r.xp} XP</div>
+              </div>
+              <div class="flex gap-1 shrink-0">
+                <button onclick="craftRecipe('${r.id}', { equipIfBetter: false })" class="px-2 py-1 rounded-lg text-[10px] font-extrabold ${canMake ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-500"}">Craft</button>
+                ${isGear ? `<button onclick="craftRecipe('${r.id}', { equipIfBetter: true })" class="px-2 py-1 rounded-lg text-[10px] font-extrabold ${canMake ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-500"}">& Equip</button>` : ""}
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+      ${renderOverlays()}
+    </div>
+  `;
+}
+
+function buyMarketListing(id) {
+  const l = MARKET_LISTINGS.find(x => x.id === id);
+  if (!l || !ITEMS[l.itemId]) return;
+  if (state.gold < l.price) { banner("Not enough gold!"); return; }
+  state.gold -= l.price;
+  addLoot(l.itemId, l.qty);
+  banner(`🛒 Bought ${l.qty}x ${ITEMS[l.itemId].name} for ${l.price}g.`);
+  save(); render();
+}
+
+function claimQuest(id) {
+  const q = QUESTS.find(x => x.id === id);
+  if (!q || !q.ok(state) || state.questsDone.includes(id)) return;
+  state.questsDone.push(id);
+  q.claim(state);
+  banner(`🏆 Claimed ${q.title}: ${q.rew}`);
+  save(); render();
+}
+
+function toggleAutoSetting(key, label) {
+  state[key] = !state[key];
+  banner(`${label}: ${state[key] ? "ON" : "OFF"}`);
+  save(); render();
+}
+
+function renderMenu(main) {
+  const sec = state.menuSection || "quests";
+  main.innerHTML = `
+    <div class="h-full overflow-y-auto p-3 space-y-3 pb-20">
+      <div class="grid grid-cols-4 gap-1">
+        ${[["quests", "📜 Quests"], ["market", "⚖️ Shop"], ["bots", "🤖 Bots"], ["settings", "⚙️ Setup"]].map(([k, lbl]) => `
+          <button onclick="state.menuSection = '${k}'; render();" class="py-2 rounded-xl text-[10px] font-extrabold border ${sec === k ? "bg-amber-500 text-slate-950 border-amber-300" : "bg-slate-900 text-slate-300 border-slate-700"}">${lbl}</button>
+        `).join("")}
+      </div>
+
+      ${sec === "quests" ? `
+        <div class="mmo-card rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-extrabold text-amber-300">📜 Quests (Kills: ${state.totalKills})</div>
+          ${QUESTS.map(q => {
+            const done = state.questsDone.includes(q.id);
+            const ready = q.ok(state) && !done;
+            return `<div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-between gap-2">
+              <div><div class="text-xs font-extrabold text-white">${q.title}</div><div class="text-[10px] text-slate-400">${q.desc} • ${q.rew}</div></div>
+              <button onclick="claimQuest('${q.id}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold ${done ? "bg-emerald-900 text-emerald-300" : ready ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-500"}">${done ? "Done" : ready ? "Claim" : "Locked"}</button>
+            </div>`;
+          }).join("")}
+        </div>
+      ` : sec === "market" ? `
+        <div class="mmo-card rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-extrabold text-amber-300">⚖️ General Shop (Gold: ${state.gold.toLocaleString()}g)</div>
+          ${MARKET_LISTINGS.map(l => {
+            const it = ITEMS[l.itemId];
+            return `<div class="p-2 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-between gap-2">
+              <div class="min-w-0"><div class="text-xs font-extrabold text-white truncate">${it?.icon || "📦"} ${it?.name || l.itemId} x${l.qty}</div><div class="text-[10px] text-slate-400 truncate">${l.note}</div></div>
+              <button onclick="buyMarketListing('${l.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-[10px] shrink-0">${l.price}g</button>
+            </div>`;
+          }).join("")}
+        </div>
+      ` : sec === "bots" ? `
+        <div class="mmo-card rounded-2xl p-3 space-y-1.5">
+          <div class="text-xs font-extrabold text-amber-300">🤖 Active Field Bots (${bots.length})</div>
+          ${bots.slice(0, 12).map(b => `<div class="p-2 rounded-xl bg-slate-900/80 border border-slate-700/80 flex justify-between text-[11px]"><span class="font-bold text-white">${b.name}</span><span class="text-amber-300 font-bold">Lv.${getCombatLevelForSkills(b.skills || {}, b.role?.style || "melee")} • ${b.role?.label || "Bot"}</span></div>`).join("")}
+        </div>
+      ` : `
+        <div class="mmo-card rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-extrabold text-amber-300">⚙️ Automation & Preferences</div>
+          ${[
+            ["autoEngage", "🎯 Auto-Walk to Target Mob"],
+            ["autoEat", "🍖 Auto-Eat Food Below 50% HP"],
+            ["autoCraft", "🔨 Auto-Craft Gathered Resources"],
+            ["autoEquipCrafted", "⚔️ Auto-Equip Better Crafted Gear"],
+            ["showXp", "✨ Show XP Popups"]
+          ].map(([k, lbl]) => `
+            <button onclick="toggleAutoSetting('${k}', '${lbl}')" class="w-full p-2.5 rounded-xl bg-slate-900/85 border border-slate-700 flex justify-between items-center text-xs font-bold">
+              <span>${lbl}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${state[k] ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-400"}">${state[k] ? "ON" : "OFF"}</span>
+            </button>
+          `).join("")}
+        </div>
+      `}
+      ${renderOverlays()}
+    </div>
+  `;
 }
 
 processOfflineIdle(Date.now());
-if (!state.starterDone) {
-  const sm = document.getElementById("starter-modal");
-  if (sm) sm.classList.remove("hidden");
-}
 render();
-if (pendingRecap && (pendingRecap.awayMs >= 5000 || pendingRecap.xpGained > 0 || pendingRecap.goldGained > 0)) {
+if (pendingRecap && (pendingRecap.awayMs >= 15000 || pendingRecap.xpGained > 0 || pendingRecap.goldGained > 0)) {
   showRecapModal(pendingRecap);
 }
-setInterval(stepTick, 65);
+setInterval(gameLoop, 100);
 </script>
 </body>
 </html>
