@@ -66,6 +66,9 @@
 const MAX_SKILL_LV = 250;
 const MAX_COMBAT_LV = 250;
 const SOFT_LEVEL_CAP = 250;
+const MAX_CIRCLE_TARGETS = 3;
+const MAGE_ATTACK_INTERVAL_MS = 1650;
+const DEFAULT_ATTACK_INTERVAL_MS = 1000;
 const IDLE_CAP_MS = 12 * 60 * 60 * 1000;
 const IDLE_EFFICIENCY = 0.70;
 const MOB_RESPAWN_MS = 1800;
@@ -99,7 +102,6 @@ function tileToWorld(tx, ty) {
   };
 }
 
-// Tuned for ~7 days at 12h/day idle (~84 idle hours) to hit Lv. 100 combat within a 250 soft cap
 const XP_CURVE = [0, 0];
 for (let l = 2; l <= SOFT_LEVEL_CAP; l++) {
   const step = Math.floor(145 * Math.pow(l - 1, 2.38) + Math.pow(Math.max(0, l - 55), 3.05) * 3.2);
@@ -112,42 +114,10 @@ function lvFromXp(xp, cap = SOFT_LEVEL_CAP) {
 }
 
 const SPELL_PROFILES = {
-  ember: {
-    id: "ember",
-    name: "Ember Bolt",
-    shape: "bolt",
-    core: "#fde047",
-    primary: "#fb923c",
-    secondary: "#ea580c",
-    burst: "#fb923c"
-  },
-  storm: {
-    id: "storm",
-    name: "Storm Lance",
-    shape: "lightning",
-    core: "#f8fafc",
-    primary: "#38bdf8",
-    secondary: "#0284c7",
-    burst: "#7dd3fc"
-  },
-  arcane: {
-    id: "arcane",
-    name: "Arcane Pulse",
-    shape: "orb",
-    core: "#f0abfc",
-    primary: "#e879f9",
-    secondary: "#a855f7",
-    burst: "#c084fc"
-  },
-  frost: {
-    id: "frost",
-    name: "Frost Shard",
-    shape: "shard",
-    core: "#ffffff",
-    primary: "#2dd4bf",
-    secondary: "#0d9488",
-    burst: "#5eead4"
-  }
+  ember: { id: "ember", name: "Ember Bolt", shape: "bolt", core: "#fde047", primary: "#fb923c", secondary: "#ea580c", burst: "#fb923c" },
+  storm: { id: "storm", name: "Storm Lance", shape: "lightning", core: "#f8fafc", primary: "#38bdf8", secondary: "#0284c7", burst: "#7dd3fc" },
+  arcane: { id: "arcane", name: "Arcane Pulse", shape: "orb", core: "#f0abfc", primary: "#e879f9", secondary: "#a855f7", burst: "#c084fc" },
+  frost: { id: "frost", name: "Frost Shard", shape: "shard", core: "#ffffff", primary: "#2dd4bf", secondary: "#0d9488", burst: "#5eead4" }
 };
 
 function getActiveSpellProfile(runeId = null) {
@@ -167,19 +137,43 @@ const STYLES = {
 
 const GEAR_SLOTS = ["Helm", "Body", "Legs", "Weapon", "Offhand", "Necklace", "Ring", "Bracelet"];
 const RARITIES = [
-  { id: "Common", mult: 1.0, upgradeBars: 1, goldCost: 60 },
-  { id: "Uncommon", mult: 1.25, upgradeBars: 2, goldCost: 120 },
-  { id: "Rare", mult: 1.55, upgradeBars: 4, goldCost: 220 },
-  { id: "Epic", mult: 1.95, upgradeBars: 7, goldCost: 380 }
+  { id: "Common", mult: 1.0, goldCost: 75 },
+  { id: "Uncommon", mult: 1.25, goldCost: 130 },
+  { id: "Rare", mult: 1.55, goldCost: 220 },
+  { id: "Epic", mult: 1.95, goldCost: 360 }
 ];
+
+function getItemCombatStyle(item) {
+  if (!item) return "melee";
+  if (item.styleType) return item.styleType;
+  if (item.armorStyle) return item.armorStyle;
+  return "melee";
+}
+
+function getTierUpgradeMatId(styleKey, tierStr) {
+  const t = tierStr || "T1";
+  if (styleKey === "range") {
+    return t === "T3" ? "strut_t3" : t === "T2" ? "strut_t2" : "strut_t1";
+  }
+  if (styleKey === "mage") {
+    return t === "T3" ? "conduit_t3" : t === "T2" ? "conduit_t2" : "conduit_t1";
+  }
+  return t === "T3" ? "bar_t3" : t === "T2" ? "bar_t2" : "bar_t1";
+}
 
 function getUpgradeRequirement(gear, item) {
   const rarityObj = RARITIES.find(r => r.id === gear?.rarity) || RARITIES[0];
   const plus = gear?.plus || 0;
-  const barId = item?.bar || "bar_t1";
-  const barsNeeded = Math.max(1, (rarityObj.upgradeBars || 1) + Math.floor(plus * 1.5));
-  const goldNeeded = Math.max(50, (rarityObj.goldCost || 60) + plus * 45);
-  return { barId, barsNeeded, goldNeeded, rarityLabel: rarityObj.id };
+  const styleKey = getItemCombatStyle(item);
+  const tierStr = item?.tier || "T1";
+  const matId = getTierUpgradeMatId(styleKey, tierStr);
+  const isT1 = tierStr === "T1";
+  const matNeeded = isT1
+    ? 15 + plus * 5
+    : Math.max(4, (tierStr === "T2" ? 8 : 10) + plus * 4);
+  const goldNeeded = Math.max(60, (rarityObj.goldCost || 75) + plus * 55);
+  const failChance = Math.min(0.80, (isT1 ? 0.35 : 0.45) + plus * 0.08);
+  return { matId, matNeeded, goldNeeded, rarityLabel: rarityObj.id, failChance };
 }
 
 const HAIR_STYLES = [
@@ -268,7 +262,6 @@ function shadeHex(hex, amt) {
   return (shadeCache[key] = `rgb(${r}, ${g}, ${b})`);
 }
 
-// Non-gem RuneScape-inspired item names: alloys, catalysts, cores, limbs, and reagents
 const ITEMS = {
   log_t1: { name: "T1 Ash Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 1, val: 6 },
   log_t1b: { name: "T1 Willow Log", icon: "🪵", cat: "Resource", skillKey: "woodcutting", reqLv: 8, val: 10 },
@@ -284,9 +277,20 @@ const ITEMS = {
   ore_t3: { name: "T3 Cobalt Vein Ore", icon: "🔷", cat: "Resource", skillKey: "mining", reqLv: 35, val: 42 },
   ore_t3b: { name: "T3 Pyrite Spark Ore", icon: "🔶", cat: "Resource", skillKey: "mining", reqLv: 45, val: 56 },
 
+  // Melee special upgrade bars
   bar_t1: { name: "T1 Bronze Alloy Bar", icon: "🟧", cat: "Resource", skillKey: "smithing", reqLv: 1, val: 22 },
   bar_t2: { name: "T2 Tempered Steel Bar", icon: "⬜", cat: "Resource", skillKey: "smithing", reqLv: 15, val: 58 },
   bar_t3: { name: "T3 Cobalt Core Bar", icon: "🟦", cat: "Resource", skillKey: "smithing", reqLv: 35, val: 135 },
+
+  // Ranged special upgrade items (struts)
+  strut_t1: { name: "T1 Seasoned Strut", icon: "🏹", cat: "Resource", skillKey: "crafting", reqLv: 1, val: 24 },
+  strut_t2: { name: "T2 Tempered Strut", icon: "🏹", cat: "Resource", skillKey: "crafting", reqLv: 15, val: 62 },
+  strut_t3: { name: "T3 Cobalt Strut", icon: "🏹", cat: "Resource", skillKey: "crafting", reqLv: 35, val: 140 },
+
+  // Magic special upgrade items (conduits)
+  conduit_t1: { name: "T1 Cinder Conduit", icon: "🔮", cat: "Resource", skillKey: "mage", reqLv: 1, val: 24 },
+  conduit_t2: { name: "T2 Storm Conduit", icon: "🔮", cat: "Resource", skillKey: "mage", reqLv: 15, val: 62 },
+  conduit_t3: { name: "T3 Arcane Conduit", icon: "🔮", cat: "Resource", skillKey: "mage", reqLv: 35, val: 140 },
 
   limb_t1: { name: "T1 Ash Bow Limb", icon: "🪵", cat: "Resource", skillKey: "crafting", reqLv: 1, val: 14 },
   limb_t2: { name: "T2 Birch Bow Limb", icon: "🪵", cat: "Resource", skillKey: "crafting", reqLv: 15, val: 34 },
@@ -316,32 +320,32 @@ const ITEMS = {
   rune_t3: { name: "Arcane Pulse Rune", icon: "🌀", cat: "Rune", skillKey: "mage", reqLv: 30, val: 44 },
   rune_frost: { name: "Frost Shard Rune", icon: "❄️", cat: "Rune", skillKey: "mage", reqLv: 22, val: 34 },
 
-  bow_t1: { name: "T1 Hunter Bow", icon: "🏹", cat: "Weapon", skillKey: "range", styleType: "range", ammoType: "arrow", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 6, val: 65 },
-  rbody_t1: { name: "T1 Leather Jerkin", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T1", reqLv: 1, bar: "bar_t1", def: 7, atk: 5, val: 60 },
-  bow_t2: { name: "T2 Studded Longbow", icon: "🏹", cat: "Weapon", skillKey: "range", styleType: "range", ammoType: "arrow", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 17, val: 170 },
-  rbody_t2: { name: "T2 Studded Ranger Vest", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T2", reqLv: 15, bar: "bar_t2", def: 18, atk: 12, val: 175 },
-  rbody_t3: { name: "T3 Blue Ranger Coat", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T3", reqLv: 35, bar: "bar_t3", def: 36, atk: 24, val: 430 },
+  bow_t1: { name: "T1 Hunter Bow", icon: "🏹", cat: "Weapon", skillKey: "range", styleType: "range", ammoType: "arrow", tier: "T1", reqLv: 1, atk: 7, str: 6, val: 65 },
+  rbody_t1: { name: "T1 Leather Jerkin", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T1", reqLv: 1, def: 7, atk: 5, val: 60 },
+  bow_t2: { name: "T2 Studded Longbow", icon: "🏹", cat: "Weapon", skillKey: "range", styleType: "range", ammoType: "arrow", tier: "T2", reqLv: 15, atk: 18, str: 17, val: 170 },
+  rbody_t2: { name: "T2 Studded Ranger Vest", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T2", reqLv: 15, def: 18, atk: 12, val: 175 },
+  rbody_t3: { name: "T3 Blue Ranger Coat", icon: "🦺", cat: "Body", skillKey: "def", armorStyle: "range", tier: "T3", reqLv: 35, def: 36, atk: 24, val: 430 },
 
-  wep_t1: { name: "T1 Bronze Blade", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 7, val: 60 },
-  body_t1: { name: "T1 Bronze Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, bar: "bar_t1", def: 9, str: 4, val: 65 },
-  legs_t1: { name: "T1 Bronze Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, bar: "bar_t1", def: 7, str: 3, val: 58 },
-  shield_t1: { name: "T1 Bronze Kiteshield", icon: "🛡️", cat: "Offhand", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, bar: "bar_t1", def: 8, val: 55 },
+  wep_t1: { name: "T1 Bronze Blade", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T1", reqLv: 1, atk: 7, str: 7, val: 60 },
+  body_t1: { name: "T1 Bronze Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, def: 9, str: 4, val: 65 },
+  legs_t1: { name: "T1 Bronze Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, def: 7, str: 3, val: 58 },
+  shield_t1: { name: "T1 Bronze Kiteshield", icon: "🛡️", cat: "Offhand", skillKey: "def", armorStyle: "melee", tier: "T1", reqLv: 1, def: 8, val: 55 },
 
-  wep_t2: { name: "T2 Steel Saber", icon: "⚔️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 18, val: 165 },
-  body_t2: { name: "T2 Steel Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T2", reqLv: 15, bar: "bar_t2", def: 22, str: 12, val: 185 },
-  legs_t2: { name: "T2 Steel Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T2", reqLv: 15, bar: "bar_t2", def: 17, str: 9, val: 160 },
+  wep_t2: { name: "T2 Steel Saber", icon: "⚔️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T2", reqLv: 15, atk: 18, str: 18, val: 165 },
+  body_t2: { name: "T2 Steel Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T2", reqLv: 15, def: 22, str: 12, val: 185 },
+  legs_t2: { name: "T2 Steel Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T2", reqLv: 15, def: 17, str: 9, val: 160 },
 
-  wep_t3: { name: "T3 Cobalt Longsword", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T3", reqLv: 35, bar: "bar_t3", atk: 38, str: 40, val: 420 },
-  body_t3: { name: "T3 Cobalt Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T3", reqLv: 35, bar: "bar_t3", def: 44, str: 22, val: 460 },
-  legs_t3: { name: "T3 Cobalt Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T3", reqLv: 35, bar: "bar_t3", def: 35, str: 18, val: 410 },
+  wep_t3: { name: "T3 Cobalt Longsword", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T3", reqLv: 35, atk: 38, str: 40, val: 420 },
+  body_t3: { name: "T3 Cobalt Platebody", icon: "👕", cat: "Body", skillKey: "def", armorStyle: "melee", tier: "T3", reqLv: 35, def: 44, str: 22, val: 460 },
+  legs_t3: { name: "T3 Cobalt Platelegs", icon: "👖", cat: "Legs", skillKey: "def", armorStyle: "melee", tier: "T3", reqLv: 35, def: 35, str: 18, val: 410 },
 
-  wand_t1: { name: "T1 Ember Wand", icon: "🪄", cat: "Weapon", skillKey: "mage", styleType: "mage", spellId: "ember", tier: "T1", reqLv: 1, bar: "bar_t1", atk: 7, str: 7, val: 65 },
-  mbody_t1: { name: "T1 Apprentice Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T1", reqLv: 1, bar: "bar_t1", def: 6, atk: 6, val: 60 },
-  staff_t2: { name: "T2 Storm Conduit Staff", icon: "🔮", cat: "Weapon", skillKey: "mage", styleType: "mage", spellId: "storm", tier: "T2", reqLv: 15, bar: "bar_t2", atk: 18, str: 19, val: 175 },
-  mbody_t2: { name: "T2 Mystic Blue Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T2", reqLv: 15, bar: "bar_t2", def: 16, atk: 16, val: 180 },
-  mbody_t3: { name: "T3 Enchanted Violet Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T3", reqLv: 35, bar: "bar_t3", def: 32, atk: 32, val: 440 },
+  wand_t1: { name: "T1 Ember Wand", icon: "🪄", cat: "Weapon", skillKey: "mage", styleType: "mage", spellId: "ember", tier: "T1", reqLv: 1, atk: 7, str: 7, val: 65 },
+  mbody_t1: { name: "T1 Apprentice Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T1", reqLv: 1, def: 6, atk: 6, val: 60 },
+  staff_t2: { name: "T2 Storm Conduit Staff", icon: "🔮", cat: "Weapon", skillKey: "mage", styleType: "mage", spellId: "storm", tier: "T2", reqLv: 15, atk: 18, str: 19, val: 175 },
+  mbody_t2: { name: "T2 Mystic Blue Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T2", reqLv: 15, def: 16, atk: 16, val: 180 },
+  mbody_t3: { name: "T3 Enchanted Violet Robe", icon: "👘", cat: "Body", skillKey: "def", armorStyle: "mage", tier: "T3", reqLv: 35, def: 32, atk: 32, val: 440 },
 
-  rare_blade: { name: "T5 Voidfang Blade", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T5", reqLv: 50, bar: "bar_t3", atk: 85, str: 90, rare: true, val: 8500 },
+  rare_blade: { name: "T5 Voidfang Blade", icon: "🗡️", cat: "Weapon", skillKey: "atk", styleType: "melee", tier: "T5", reqLv: 50, atk: 85, str: 90, rare: true, val: 8500 },
   rare_pet: { name: "Cinder Blorch Pet", icon: "🧡", cat: "Pet", skillKey: "hp", reqLv: 1, rare: true, val: 0 },
   rare_relic: { name: "Ancient Cinder Core", icon: "🔥", cat: "Relic", skillKey: "crafting", reqLv: 15, rare: true, val: 1600 }
 };
@@ -376,16 +380,15 @@ function buildSpreadTriplePack(clusterCount, mainKind, sideKind, mainLv, sideLv,
   return pack;
 }
 
-// Grindy RuneScape-style drop rates: supplies roll modestly, upgrade bars are uncommon, rare items are low-odds chases
 const MOB_CAMPS = [
-  { id: "t1_meadow", name: "T1 Meadow Camp", tier: 1, minAlive: 9, tx: 32, ty: 34, radius: 520, hp: 30, maxHit: 3, xp: 42, gold: [10, 22], mobLv: 8, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 8, 6, 30, 24, 380), drops: [{ item: "food_t1", c: 12 }, { item: "bar_t1", c: 38 }, { item: "rbody_t1", c: 75 }, { item: "bow_t1", c: 90 }, { item: "arrow_t1", c: 55 }, { item: "rare_pet", c: 1200 }] },
-  { id: "t1_slayer", name: "T1 Slayer Outskirts", tier: 1, minAlive: 9, tx: 36, ty: 68, radius: 520, hp: 32, maxHit: 4, xp: 45, gold: [12, 24], mobLv: 10, pack: buildSpreadTriplePack(9, "imp", "fizzik", 10, 8, 32, 26, 380), drops: [{ item: "food_t1", c: 12 }, { item: "arrow_t1", c: 24 }, { item: "bar_t1", c: 42 }, { item: "wep_t1", c: 85 }] },
-  { id: "t1_east_glade", name: "T1 Sunlit Glade", tier: 1, minAlive: 9, tx: 72, ty: 24, radius: 520, hp: 36, maxHit: 4, xp: 50, gold: [14, 28], mobLv: 12, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 13, 12, 36, 30, 380), drops: [{ item: "food_t1b", c: 14 }, { item: "bar_t1", c: 36 }, { item: "shield_t1", c: 88 }] },
-  { id: "t2_ridge_north", name: "T2 Highland Ridge", tier: 2, minAlive: 9, tx: 48, ty: 16, radius: 540, hp: 62, maxHit: 7, xp: 85, gold: [24, 48], mobLv: 22, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 22, 18, 62, 50, 400), drops: [{ item: "bar_t2", c: 36 }, { item: "food_t2", c: 14 }, { item: "rbody_t2", c: 95 }, { item: "bow_t2", c: 110 }] },
-  { id: "t2_south_crag", name: "T2 South Crag", tier: 2, minAlive: 9, tx: 14, ty: 66, radius: 540, hp: 66, maxHit: 8, xp: 90, gold: [26, 52], mobLv: 25, pack: buildSpreadTriplePack(9, "blorch", "imp", 25, 20, 66, 54, 400), drops: [{ item: "bar_t2", c: 36 }, { item: "food_t2b", c: 15 }, { item: "wep_t2", c: 105 }] },
-  { id: "t3_outpost_north", name: "T3 Northern Outpost", tier: 3, minAlive: 9, tx: 16, ty: 15, radius: 560, hp: 98, maxHit: 11, xp: 140, gold: [45, 85], mobLv: 34, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 34, 31, 98, 82, 420), drops: [{ item: "bar_t3", c: 40 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 125 }, { item: "rare_blade", c: 650 }] },
-  { id: "t3_ash_badlands", name: "T3 Ashen Badlands", tier: 3, minAlive: 9, tx: 84, ty: 56, radius: 560, hp: 106, maxHit: 12, xp: 155, gold: [50, 95], mobLv: 38, pack: buildSpreadTriplePack(9, "imp", "blorch", 38, 36, 106, 94, 420), drops: [{ item: "bar_t3", c: 40 }, { item: "food_t3b", c: 16 }, { item: "wep_t3", c: 120 }, { item: "rare_blade", c: 650 }] },
-  { id: "t3_highland_crest", name: "T3 Highland Bastion", tier: 3, minAlive: 9, tx: 84, ty: 14, radius: 560, hp: 115, maxHit: 13, xp: 170, gold: [55, 105], mobLv: 42, pack: buildSpreadTriplePack(9, "blorch", "imp", 42, 39, 115, 98, 420), drops: [{ item: "bar_t3", c: 38 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 115 }, { item: "rare_blade", c: 550 }] }
+  { id: "t1_meadow", name: "T1 Meadow Camp", tier: 1, minAlive: 9, tx: 32, ty: 34, radius: 520, hp: 30, maxHit: 3, xp: 42, gold: [10, 22], mobLv: 8, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 8, 6, 30, 24, 380), drops: [{ item: "food_t1", c: 12 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "rbody_t1", c: 80 }, { item: "bow_t1", c: 90 }, { item: "arrow_t1", c: 55 }, { item: "rare_pet", c: 1200 }] },
+  { id: "t1_slayer", name: "T1 Slayer Outskirts", tier: 1, minAlive: 9, tx: 36, ty: 68, radius: 520, hp: 32, maxHit: 4, xp: 45, gold: [12, 24], mobLv: 10, pack: buildSpreadTriplePack(9, "imp", "fizzik", 10, 8, 32, 26, 380), drops: [{ item: "food_t1", c: 12 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "arrow_t1", c: 24 }, { item: "wep_t1", c: 85 }] },
+  { id: "t1_east_glade", name: "T1 Sunlit Glade", tier: 1, minAlive: 9, tx: 72, ty: 24, radius: 520, hp: 36, maxHit: 4, xp: 50, gold: [14, 28], mobLv: 12, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 13, 12, 36, 30, 380), drops: [{ item: "food_t1b", c: 14 }, { item: "bar_t1", c: 34 }, { item: "strut_t1", c: 34 }, { item: "conduit_t1", c: 34 }, { item: "shield_t1", c: 88 }] },
+  { id: "t2_ridge_north", name: "T2 Highland Ridge", tier: 2, minAlive: 9, tx: 48, ty: 16, radius: 540, hp: 62, maxHit: 7, xp: 85, gold: [24, 48], mobLv: 22, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 22, 18, 62, 50, 400), drops: [{ item: "bar_t2", c: 36 }, { item: "strut_t2", c: 36 }, { item: "conduit_t2", c: 36 }, { item: "food_t2", c: 14 }, { item: "rbody_t2", c: 95 }, { item: "bow_t2", c: 110 }] },
+  { id: "t2_south_crag", name: "T2 South Crag", tier: 2, minAlive: 9, tx: 14, ty: 66, radius: 540, hp: 66, maxHit: 8, xp: 90, gold: [26, 52], mobLv: 25, pack: buildSpreadTriplePack(9, "blorch", "imp", 25, 20, 66, 54, 400), drops: [{ item: "bar_t2", c: 36 }, { item: "strut_t2", c: 36 }, { item: "conduit_t2", c: 36 }, { item: "food_t2b", c: 15 }, { item: "wep_t2", c: 105 }] },
+  { id: "t3_outpost_north", name: "T3 Northern Outpost", tier: 3, minAlive: 9, tx: 16, ty: 15, radius: 560, hp: 98, maxHit: 11, xp: 140, gold: [45, 85], mobLv: 34, pack: buildSpreadTriplePack(9, "blorch", "fizzik", 34, 31, 98, 82, 420), drops: [{ item: "bar_t3", c: 40 }, { item: "strut_t3", c: 40 }, { item: "conduit_t3", c: 40 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 125 }, { item: "rare_blade", c: 650 }] },
+  { id: "t3_ash_badlands", name: "T3 Ashen Badlands", tier: 3, minAlive: 9, tx: 84, ty: 56, radius: 560, hp: 106, maxHit: 12, xp: 155, gold: [50, 95], mobLv: 38, pack: buildSpreadTriplePack(9, "imp", "blorch", 38, 36, 106, 94, 420), drops: [{ item: "bar_t3", c: 40 }, { item: "strut_t3", c: 40 }, { item: "conduit_t3", c: 40 }, { item: "food_t3b", c: 16 }, { item: "wep_t3", c: 120 }, { item: "rare_blade", c: 650 }] },
+  { id: "t3_highland_crest", name: "T3 Highland Bastion", tier: 3, minAlive: 9, tx: 84, ty: 14, radius: 560, hp: 115, maxHit: 13, xp: 170, gold: [55, 105], mobLv: 42, pack: buildSpreadTriplePack(9, "blorch", "imp", 42, 39, 115, 98, 420), drops: [{ item: "bar_t3", c: 38 }, { item: "strut_t3", c: 38 }, { item: "conduit_t3", c: 38 }, { item: "food_t3", c: 16 }, { item: "rbody_t3", c: 115 }, { item: "rare_blade", c: 550 }] }
 ];
 
 const MAP_NODES = [
@@ -438,8 +441,9 @@ const PROFESSIONS = {
   ],
   crafting: [
     { id: "cr1", cat: "Tools", name: "Craft T1 Ash Bow Limb (2x Ash Log)", tier: "T1", lv: 1, xp: 30, ms: 2400, req: { log_t1: 2 }, out: "limb_t1", q: 1 },
+    { id: "cr1s", cat: "Tools", name: "Craft T1 Seasoned Strut (2x Ash Log + 1x Rough Alloy Ore)", tier: "T1", lv: 1, xp: 36, ms: 2600, req: { log_t1: 2, ore_t1: 1 }, out: "strut_t1", q: 1 },
     { id: "cr2", cat: "Ammo", name: "Craft 15x T1 Bronze Arrows (1x Limb + 1x Bronze Alloy Bar)", tier: "T1", lv: 3, xp: 44, ms: 2600, req: { limb_t1: 1, bar_t1: 1 }, out: "arrow_t1", q: 15 },
-    { id: "cr3", cat: "Armor", name: "Craft T1 Leather Jerkin (2x Ash Log + 1x Bronze Alloy Bar)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, bar_t1: 1 }, out: "rbody_t1", q: 1 },
+    { id: "cr3", cat: "Armor", name: "Craft T1 Leather Jerkin (2x Ash Log + 1x Seasoned Strut)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, strut_t1: 1 }, out: "rbody_t1", q: 1 },
     { id: "cr4", cat: "Armor", name: "Craft T1 Apprentice Robe (2x Ash Log + 1x Wild Mint)", tier: "T1", lv: 1, xp: 52, ms: 2800, req: { log_t1: 2, herb_t1: 1 }, out: "mbody_t1", q: 1 },
     { id: "cr5", cat: "Tools", name: "Craft T2 Birch Bow Limb (2x Birch Log)", tier: "T2", lv: 15, xp: 74, ms: 3200, req: { log_t2: 2 }, out: "limb_t2", q: 1 },
     { id: "cr6", cat: "Misc", name: "Craft Gale Catalyst Charm (2x Tempered Steel Bar + 1x Moonlily)", tier: "T2", lv: 18, xp: 96, ms: 3500, req: { bar_t2: 2, herb_t2: 1 }, out: "charm_lucky", q: 1, rare: { id: "rare_relic", c: 450 } }
@@ -555,7 +559,7 @@ const defState = () => ({
   chatCursor: 0,
   appearance: { hairStyle: "short", hairColor: "#7c3f1d", tunicColor: "#2d5a27", skinColor: "#eab693", cloak: true },
   skills: { woodcutting: 1200, mining: 2200, smithing: 150, crafting: 180, fishing: 320, cooking: 240, herbalism: 110, hp: XP_CURVE[26], atk: XP_CURVE[12], def: XP_CURVE[10], range: XP_CURVE[42], mage: XP_CURVE[14] },
-  bank: { food_t1: 45, fish_t1: 16, ore_t1: 14, log_t1: 12, arrow_t1: 240, rune_t1: 80 },
+  bank: { food_t1: 45, fish_t1: 16, ore_t1: 14, log_t1: 12, bar_t1: 15, strut_t1: 15, conduit_t1: 15, arrow_t1: 240, rune_t1: 80 },
   mapBanks: { map1: { bar_t1: 12, log_t1: 20, ore_t1: 18 }, map2: {}, map3: {} },
   gearBag: [],
   equipped: { Helm: null, Body: null, Legs: null, Weapon: null, Offhand: null, Necklace: null, Ring: null, Bracelet: null },
@@ -746,8 +750,7 @@ function depositToLocalBank(itemId, qty = 1, worldId = state.worldId) {
   const localBank = getLocalMapBank(worldId);
   state.bank[itemId] -= moveQty;
   localBank[itemId] = (localBank[itemId] || 0) + moveQty;
-  save();
-  render();
+  save(); render();
 }
 
 function withdrawFromLocalBank(itemId, qty = 1, worldId = state.worldId) {
@@ -756,8 +759,7 @@ function withdrawFromLocalBank(itemId, qty = 1, worldId = state.worldId) {
   if (moveQty <= 0) return;
   localBank[itemId] -= moveQty;
   state.bank[itemId] = (state.bank[itemId] || 0) + moveQty;
-  save();
-  render();
+  save(); render();
 }
 
 function openLocalMapBankView() {
@@ -788,14 +790,13 @@ function sellItemInGeneralMarket(itemId, qty = 1) {
   state.bank[itemId] -= sellQty;
   state.gold = (state.gold || 0) + earned;
   banner(`🪙 Sold ${sellQty}x ${ITEMS[itemId]?.name || itemId} for ${earned}g.`);
-  save();
-  render();
+  save(); render();
 }
 
 function safeLoad() {
   const base = defState();
   try {
-    const raw = localStorage.getItem("pocket_field_v14");
+    const raw = localStorage.getItem("pocket_field_v15");
     if (!raw) return base;
     const p = JSON.parse(raw);
     if (!p || typeof p !== "object") return base;
@@ -1339,17 +1340,23 @@ function upgradeGearByUid(uid) {
   if (!g || !ITEMS[g.baseId]) return false;
   const b = ITEMS[g.baseId];
   const req = getUpgradeRequirement(g, b);
-  const barItem = ITEMS[req.barId];
-  const haveBars = state.bank[req.barId] || 0;
-  if (state.gold >= req.goldNeeded && haveBars >= req.barsNeeded) {
-    state.gold -= req.goldNeeded;
-    state.bank[req.barId] -= req.barsNeeded;
-    g.plus = (g.plus || 0) + 1;
-    banner(`⚒️ Upgraded ${b.name} (${req.rarityLabel}) to +${g.plus} using ${req.barsNeeded}x ${barItem?.name || req.barId}!`);
-    save(); render(); return true;
+  const matItem = ITEMS[req.matId];
+  const haveMat = state.bank[req.matId] || 0;
+  if (state.gold < req.goldNeeded || haveMat < req.matNeeded) {
+    banner(`Need ${req.matNeeded}x ${matItem?.name || req.matId} + ${req.goldNeeded}g to forge ${b.name}.`);
+    return false;
   }
-  banner(`Need ${req.goldNeeded}g + ${req.barsNeeded}x ${barItem?.name || req.barId} (${req.rarityLabel} upgrade).`);
-  return false;
+  state.gold -= req.goldNeeded;
+  state.bank[req.matId] -= req.matNeeded;
+
+  if (Math.random() < req.failChance) {
+    banner(`💥 Forge failed! Lost ${req.matNeeded}x ${matItem?.name || req.matId} (${Math.round(req.failChance * 100)}% fail chance).`);
+    save(); render(); return false;
+  }
+
+  g.plus = (g.plus || 0) + 1;
+  banner(`⚒️ Forged ${b.name} (${req.rarityLabel}) to +${g.plus} using ${req.matNeeded}x ${matItem?.name || req.matId}!`);
+  save(); render(); return true;
 }
 
 function checkGearInMarket(baseId) {
@@ -1567,7 +1574,10 @@ function stats() {
 }
 
 function mobsInCircle() {
-  return mobs.filter(m => !m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 28);
+  return mobs
+    .filter(m => !m.dead && !isInsideSafeSkillZone(m.x, m.y, 12) && Math.hypot(m.x - px, m.y - py) <= CIRCLE_RADIUS + 28)
+    .sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))
+    .slice(0, MAX_CIRCLE_TARGETS);
 }
 
 function respawnAtSpawn(reasonMsg = "") {
@@ -1591,7 +1601,7 @@ function banner(msg) {
 
 function save() {
   state.lastActiveAt = Date.now();
-  try { localStorage.setItem("pocket_field_v14", JSON.stringify(state)); } catch {}
+  try { localStorage.setItem("pocket_field_v15", JSON.stringify(state)); } catch {}
 }
 
 function showRecapModal(recap) {
@@ -1658,17 +1668,10 @@ function resolveMobKillDrops(mobObj, camp) {
 function spawnSpellEffect(x1, y1, x2, y2, styleKey = "mage", runeId = null) {
   if (styleKey === "mage") {
     const sp = getActiveSpellProfile(runeId);
-    spellProjectiles.push({
-      x1, y1, x2, y2,
-      t: 0,
-      speed: 0.24,
-      profile: sp
-    });
+    spellProjectiles.push({ x1, y1, x2, y2, t: 0, speed: 0.22, profile: sp });
   } else {
     spellProjectiles.push({
-      x1, y1, x2, y2,
-      t: 0,
-      speed: 0.3,
+      x1, y1, x2, y2, t: 0, speed: 0.3,
       profile: { id: "arrow", shape: "bolt", core: "#fef9c3", primary: "#f59e0b", secondary: "#b45309", burst: "#fde047" }
     });
   }
@@ -2056,7 +2059,6 @@ function drawSpellProjectile(ctx, p) {
   } else if (prof.shape === "shard") {
     drawLowPolyPolygon(ctx, [[-14, -4], [12, 0], [-14, 4], [-9, 0]], prof.primary, prof.core, 1.2);
   } else {
-    // Tapered bolt with trailing core
     drawLowPolyPolygon(ctx, [[-18, -3.5], [11, 0], [-18, 3.5], [-13, 0]], prof.secondary, null);
     drawLowPolyPolygon(ctx, [[-11, -2], [11, 0], [-11, 2]], prof.primary, null);
     ctx.beginPath();
@@ -2288,9 +2290,10 @@ function stepTick() {
     const st = stats();
     const activeStyle = getEffectiveCombatStyle();
     state.style = activeStyle;
+    const attackIntervalMs = activeStyle === "mage" ? MAGE_ATTACK_INTERVAL_MS : DEFAULT_ATTACK_INTERVAL_MS;
     if (!walkGoal) tickMs += 100;
 
-    if (tickMs >= 1000 && !walkGoal) {
+    if (tickMs >= attackIntervalMs && !walkGoal) {
       tickMs = 0;
       const reqCheck = checkStyleRequirement(activeStyle);
       if (!reqCheck.ok) { state.task = null; banner(reqCheck.reason); render(); return; }
@@ -2450,7 +2453,7 @@ function renderCombat(m) {
       <div class="absolute top-2.5 left-2.5 z-20 flex flex-col gap-1.5">
         <div class="px-2.5 py-1 rounded-xl bg-black/75 border border-amber-500/50 text-[10px] font-extrabold text-amber-200 shadow-lg">
           <div>${world.name.split(" (")[0]} • (${Math.round(px / TILE_W)}, ${Math.round(py / TILE_H)})</div>
-          <div class="text-[9px] text-amber-300/90">${isInTown() ? "Safe Zone • Lobby" : inRadCount > 0 ? `${inRadCount} Mob${inRadCount > 1 ? "s" : ""} In Circle` : "Tap Mob • Dbl-Tap Walk"}</div>
+          <div class="text-[9px] text-amber-300/90">${isInTown() ? "Safe Zone • Lobby" : inRadCount > 0 ? `${inRadCount}/${MAX_CIRCLE_TARGETS} Mobs In Circle` : "Tap Mob • Dbl-Tap Walk"}</div>
         </div>
         <div class="flex items-center gap-1">
           <button onclick="setZoom(camZoom + 0.14)" class="w-7 h-7 rounded-lg bg-black/75 border border-amber-500/40 text-amber-200 font-extrabold text-xs">+</button>
@@ -2651,7 +2654,10 @@ function renderGear(m) {
           const isEq = state.equipped[b.cat] === g.uid;
           const usable = canUseItem(b);
           const upg = getUpgradeRequirement(g, b);
-          const barName = ITEMS[upg.barId]?.name || upg.barId;
+          const matItem = ITEMS[upg.matId];
+          const matName = matItem?.name || upg.matId;
+          const haveMat = state.bank[upg.matId] || 0;
+          const failPct = Math.round(upg.failChance * 100);
           return `
             <div class="mmo-card rounded-xl p-2.5 flex items-center justify-between gap-2 ${selectedBagGearUid === g.uid ? "border-amber-400" : ""}">
               <div onclick="selectedBagGearUid='${g.uid}';render();" class="flex items-center gap-2.5 min-w-0 cursor-pointer">
@@ -2659,13 +2665,13 @@ function renderGear(m) {
                 <div class="min-w-0">
                   <div class="text-xs font-extrabold text-amber-200 truncate">${b.name}${g.plus ? ` +${g.plus}` : ""} <span class="text-[10px] text-slate-400">(${g.rarity})</span></div>
                   <div class="text-[10px] text-slate-300 truncate">${formatGearStatsSummary(g, b)}</div>
-                  <div class="text-[9px] text-amber-200/85 truncate">Upg: ${upg.barsNeeded}x ${barName} + ${upg.goldNeeded}g</div>
+                  <div class="text-[9px] text-amber-200/85 truncate">Forge: ${upg.matNeeded}x ${matName} (${haveMat} in bag) • ${failPct}% fail</div>
                   <div class="text-[9px] font-bold ${usable ? "text-emerald-400" : "text-rose-400"}">${getItemRequirementText(b)}</div>
                 </div>
               </div>
               <div class="flex flex-col gap-1 shrink-0">
                 <button onclick="toggleEquipGearUid('${g.uid}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold ${isEq ? "bg-amber-600 text-white" : usable ? "bg-emerald-700 text-emerald-100" : "bg-slate-800 text-slate-400"}">${isEq ? "Equipped" : usable ? "Equip" : "Locked"}</button>
-                <button onclick="upgradeGearByUid('${g.uid}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-bold">+Upg (${upg.barsNeeded} Bar)</button>
+                <button onclick="upgradeGearByUid('${g.uid}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-bold">Forge (${upg.matNeeded}x)</button>
               </div>
             </div>
           `;
